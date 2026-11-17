@@ -1,0 +1,15 @@
+# Credenciales y entorno local
+.env
+.env.*
+*.local.js
+assets/_config.local.js
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Herramientas
+.claude/
+.vscode/
+*.log

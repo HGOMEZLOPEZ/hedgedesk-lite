@@ -1,0 +1,192 @@
+# HedgeDesk Lite — CLAUDE.md
+
+Contexto permanente del proyecto. Léelo completo antes de cualquier tarea.
+
+## Qué es
+
+App web para administrar coberturas de commodities (maíz, soya en frijol, torta de soya) y de FX USD/COP en Santa Anita Nápoles S.A. (Colombia). Dueño funcional: Hermann Gómez López, Gerencia de Tesorería. Hasta 5 usuarios simultáneos, 3 roles.
+
+Objetivo de negocio: registrar los instrumentos de cobertura contratados, contrastarlos contra la factura en dólares o el contrato de commodity que cubren, y consultar la liquidación de cada caso con precios del día.
+
+Patrón central: **varios capturan → otro aprueba → los datos aprobados alimentan MTM, alertas e informes.** Cada usuario solo ve lo de su empresa, garantizado en Postgres.
+
+Esta es la versión **Lite**. Después de probarla en operación real se evolucionará a **Pro** (Black-Scholes, simulador de escenarios, conciliación, márgenes, paquete NIIF 9 formal). Toda decisión de hoy debe dejar ese camino abierto: nada de atajos que obliguen a reescribir el esquema.
+
+## Stack — no cambiar sin preguntar
+
+| Capa | Tecnología |
+|---|---|
+| Frontend | HTML + JavaScript vanilla, un `.html` por pantalla, ES modules |
+| Cliente BD | `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm` |
+| Iconos / fuente | Tabler Icons webfont por CDN · Inter (Google Fonts) |
+| Base de datos | Supabase (PostgreSQL) con Row Level Security |
+| Auth | Supabase Auth (email + contraseña, invitaciones, recuperación) |
+| Deploy | Vercel estático conectado a GitHub, sin build step |
+| PDF | `window.print()` + `@media print`, sin librerías |
+
+Sin React, sin npm, sin bundler, sin backend propio. Costo de infraestructura $0: restricción dura.
+
+## División del trabajo
+
+- **Hermann corre todo el SQL** en el SQL Editor de Supabase. Tú escribes los archivos en `supabase/migrations/NNN_descripcion.sql`, cada uno con su reversa `NNN_descripcion.down.sql`. Nunca asumas que un SQL ya se corrió: pregúntale y pídele el resultado de los checks.
+- **Tú construyes el frontend** y lo verificas en el navegador.
+- **Hermann hace el deploy** en Vercel (tú dejas `vercel.json` y el README listos).
+
+## Estructura
+
+```
+hedgedesk-lite/
+├── CLAUDE.md
+├── README.md
+├── supabase/migrations/      ← SQL numerado + .down.sql
+├── supabase/checks/          ← consultas de verificación de solo lectura
+├── assets/_styles.css        ← variables de color y componentes base
+├── assets/_supabase.js       ← cliente, sesión, guardias de rol, formateadores
+├── assets/_layout.js         ← sidebar + header compartidos (inyectados)
+├── assets/_mtm.js            ← motor de valoración (funciones puras)
+├── tests/mtm.test.html       ← pruebas del motor en el navegador
+├── index.html                ← login
+├── dashboard.html  precios.html  coberturas.html  mtm.html
+├── facturas.html   novedades.html  alertas.html  informes.html
+├── maestros.html   usuarios.html
+└── vercel.json
+```
+
+## Modelo de datos
+
+Tenant: `empresa_id`. Las tablas padre lo llevan; los hijos heredan alcance por FK + `EXISTS` contra el padre, sin duplicar el campo salvo que simplifique mucho una política.
+
+- Maestros: `empresa`, `profiles` (espeja `auth.users`: `rol`, `empresa_id`, `nombre`, `email`, `activo`), `commodity`, `contraparte`
+- Operación: `contrato_compra`, `factura`, `precio_mercado`, `cobertura`, `novedad`
+- Auditoría inmutable: `transaccion_derivado`, `valoracion_mtm`
+
+Si Hermann comparte el `hedgedesk_schema.sql` existente, audítalo contra este archivo antes de escribir migraciones nuevas. Versiones anteriores listaban 9 tablas sin `factura` ni `novedad`; los módulos las necesitan.
+
+Tipos: UUID como PK, `NUMERIC` para dinero y cantidades (nunca FLOAT), `TIMESTAMPTZ` para eventos, `DATE` para fechas valor. Zona horaria de negocio: `America/Bogota`.
+
+`commodity` guarda explícitamente dos sistemas de unidades: `unidad_fisica` (la del instrumento y de la cantidad cubierta: bu, st, USD), `unidad_cotizacion` (cUSD/bu, USD/st, COP/USD), `factor_a_usd` (0.01 para centavos; 1 para USD/st; NULL en divisa, que usa la TRM), `unidad_comercial` (la de contratos y facturas: t métrica) y `factor_comercial_a_fisica` (maíz 39.3680 bu/t, soya 36.7437 bu/t, torta 1.10231 st/t). Torta de soya (ZM, CBOT) cotiza en USD por tonelada corta; soya (ZS) y maíz (ZC) en centavos por bushel. El FX USD/COP es una fila de `commodity` con `tipo='divisa'` y código `USDCOP`; la TRM del día es su `precio_spot`. El motor nunca asume unidades.
+
+Diseño completo y decisiones aprobadas: `docs/fase0-diseno.md`.
+
+## Seguridad — la regla más importante
+
+**Toda la seguridad vive en Postgres. Ocultar botones en JS es solo comodidad visual.** La `anon key` es pública por diseño; sin RLS cualquiera lee, inserta y borra desde la consola del navegador.
+
+1. RLS activado en todas las tablas. Eliminar políticas permisivas heredadas: las políticas se combinan con OR y una sola `USING (true)` para `public` deja todo abierto.
+   ```sql
+   SELECT tablename, policyname, cmd, roles FROM pg_policies WHERE schemaname='public';
+   ```
+2. Funciones `SECURITY DEFINER` con `SET search_path = public` para evitar recursión: `my_empresa_id()`, `my_rol()`, `is_admin()`, `is_operador_or_admin()`.
+3. Acceso global solo con `rol = 'administrador'`. Perfil sin `empresa_id` no ve nada.
+4. `GRANT` explícitos a `authenticated`. RLS decide filas; GRANT decide si se toca la tabla. Sin GRANT el error es `permission denied for table` y no menciona RLS.
+5. `transaccion_derivado` y `valoracion_mtm`: sin políticas ni GRANT de UPDATE/DELETE. Correcciones se hacen con una `novedad` aprobada que inserta un registro compensatorio, nunca editando el original.
+6. `profiles`: un admin no puede cambiar su propio rol ni desactivarse (política con `id <> auth.uid()` + selector deshabilitado en la UI).
+7. `anon` no tiene GRANT sobre ninguna tabla de negocio.
+
+## Flujo de aprobación (forzado por triggers)
+
+- Todo registro sujeto a aprobación entra como `pendiente` con `created_by = auth.uid()`, sin importar lo que mande el cliente.
+- Solo `administrador` y `operador` cambian estado, y **nunca sobre algo que ellos mismos crearon**. Se valida en el trigger y en la política; la UI solo lo refleja.
+- Estados de novedad: `pendiente → aprobada | rechazada → cerrada`. Rechazo exige motivo.
+- Índices únicos parciales (`WHERE status = 'aprobada'`) cuando varias capturas pendientes del mismo dato son legítimas. **Un índice parcial no sirve para `ON CONFLICT`**: usa `insert` / `update` explícitos, nunca `upsert` sobre esas columnas.
+
+## Reglas de negocio
+
+- `cobertura.objetivo_riesgo`: mínimo 50 caracteres (CHECK en BD). Es la designación NIIF 9 y debe existir desde el inicio. La UI muestra contador y bloquea el envío.
+- `precio_mercado`: índice único **parcial** `(commodity_id, fecha) WHERE status='aprobada'`; varias capturas pendientes son legítimas. Variación > `empresa.variacion_precio_max_pct` (5%) vs el último precio aprobado → la UI advierte y pide confirmación.
+- Pasan por aprobación: `cobertura`, `novedad`, `precio_mercado`, `factura`. Maestros y `contrato_compra` los escriben operador y admin directamente. El ledger `transaccion_derivado` solo lo escriben los triggers de aprobación.
+- Convención de signo (importador): `posicion='Long'` = comprado. En FX se refiere al USD: comprar dólares forward es Long. El collar comprador es `Long`: call comprada (`strike_2`) + put vendida (`strike`). `cantidad` es la de la partida cubierta; el instrumento cubre `cantidad × ratio / 100`.
+- `mtm.html` puede mostrar MTM con precios pendientes rotulado "preliminar"; guardar exige precios aprobados del día (el trigger lo verifica y copia los insumos desde la fuente).
+- Roll-over: cierre de la posición vigente + apertura de la nueva en una sola función SQL (`rpc`), atómica. Nunca dos llamadas sueltas desde JS.
+- Una cobertura puede cubrir una factura en USD o un contrato de commodity. La pantalla de liquidación contrasta: monto/cantidad cubierta vs instrumento, resultado del instrumento, costo neto efectivo.
+- Una sola ruta de escritura por entidad. Si dos pantallas crean el mismo tipo de registro, llaman la misma función.
+- Creación idempotente donde aplique.
+- El sistema no decide en silencio: muestra, sugiere y pide confirmación.
+- Errores específicos: qué fila, qué campo, qué se esperaba. Nunca "0 filas procesadas".
+- Si un dato no aparece, la UI distingue "no existe" de "no tienes alcance para verlo" cuando sea posible.
+
+## Motor MTM (Lite: valor intrínseco / lineal)
+
+Vive en `assets/_mtm.js` como funciones puras, detrás de una interfaz `valorar(posicion, mercado)` para enchufar Black-Scholes en Pro. El mismo código alimenta pantalla, guardado e informes.
+
+```
+delta_cot = Long ? spot − strike : strike − spot          (en unidad de cotización)
+delta_usd = delta_cot × factor_a_usd                      (centavos→USD = 0.01; COP/USD ver FX)
+mtm_usd   = delta_usd × cantidad_fisica × ratio_cobertura_pct / 100
+mtm_cop   = mtm_usd × TRM del día
+en_rango  = umbral_min ≤ efectividad ≤ umbral_max         (de la tabla empresa, no fijos)
+ori_usd   = en_rango ? mtm_usd : mtm_usd × efectividad / 100
+inef_usd  = mtm_usd − ori_usd
+```
+
+- FX forward: el diferencial sale en COP por USD; `mtm_cop = (strike − spot) × nocional_usd` (Short), `mtm_usd = mtm_cop / TRM`.
+- Opciones y collares en Lite: payoff intrínseco por pata (call comprada o put comprada; collar comprador = call comprada + put vendida; `Short` invierte el signo). La UI lo rotula "valor intrínseco, sin valor tiempo", también para FX (sin puntos forward ni descuento).
+- Redondeo canónico (igual en `_mtm.js` y en `fn_resultado_intrinseco` de SQL, que verifica cada guardado): agrícola `mtm_usd = round2(delta × factor × cantidad × ratio/100)`, `mtm_cop = round2(mtm_usd × TRM)`; divisa `mtm_cop = round2(delta × nocional × ratio/100)`, `mtm_usd = round2(mtm_cop / TRM)`.
+- La banda 80–125 es una **banda interna de alerta** configurable (viene de la NIC 39; NIIF 9 no fija rango). `efectividad_pct` en Lite la digita el operador (dollar-offset manual). `tipo_cobertura_niif9` queda guardado para que Pro aplique el "lower of" y el tratamiento por tipo.
+- Guardar la valoración del día inserta en `valoracion_mtm` con `metodo_calculo = 'intrinseco'`. Si ya existe para esa fecha y posición, no se sobrescribe: se avisa.
+
+Casos de prueba obligatorios en `tests/mtm.test.html` (deben cuadrar exacto):
+1. Soya Long, strike 1342 ¢/bu, spot 1358.50 ¢/bu, 50,000 bu, ratio 80% → delta 16.5 ¢ → **mtm_usd = 6,600**
+2. FX Short, strike 4,190, spot 4,185, nocional USD 2,100,000, ratio 100% → **mtm_cop = 10,500,000**, mtm_usd = 10,500,000 / 4,185 ≈ **2,508.96**
+3. Efectividad 78.3%, mtm_usd 100,000, rango 80–125 → **ori 78,300, inef 21,700**
+4. Put comprada strike 480, spot 500 → intrínseco 0; spot 460 → delta 20 ¢/bu
+
+## Límites de Supabase
+
+- Consultas sin `.range()` se cortan en 1,000 filas **sin error**. Toda lectura que pueda crecer pagina en bucle.
+- Con RLS activo, "no hay datos" puede ser RLS funcionando: los diagnósticos se corren en el SQL Editor.
+
+## Diseño de interfaz
+
+`assets/_styles.css`:
+```
+--navy #0A2342  --blue #1464A0  --teal #0D9A8A  --amber #E8A020
+--red  #C0392B  --gray #F4F7FA  --text #1A1A1A  --muted #5F5E5A
+```
+- Sidebar fijo (logo, menú con badges de pendientes/alertas, TRM del día, usuario + rol + salir). "Usuarios" solo para administrador.
+- Dashboard: exposición total USD, % cubierto, P&L MTM del día, coberturas fuera de rango NIIF 9; tabla de posiciones con filtro por instrumento; exposición por commodity (barras CSS); alertas del día.
+- MTM verde si > 0, rojo si < 0. Días al vencimiento: rojo ≤ 15, ámbar ≤ 30.
+- Consultor: ninguna acción de escritura visible.
+- Formatos: USD `$1,234,567`, COP `$1.234.567.890`, fechas `dd/mm/aaaa`.
+- Español, sentence case, errores que dicen qué pasó y qué hacer.
+- Accesible: labels en todos los inputs, foco visible, contraste AA, usable a 1280px y en tablet.
+
+## Forma de trabajar
+
+1. **Diseño antes que código.** Al iniciar cada fase, plan corto (archivos, decisiones, riesgos) y espera el visto bueno de Hermann.
+2. **Un cambio a la vez.** Termina, verifica, commit, y solo entonces sigue.
+3. **Solo lectura antes de cualquier escritura** sobre datos reales.
+4. **Verifica en el navegador**: login con los 3 roles, consola sin errores, red sin 4xx/5xx inesperados. Si tienes navegador disponible, úsalo; si no, dale a Hermann la lista exacta de qué probar.
+5. Commits pequeños en español: `feat(mtm): ...`, `fix(rls): ...`.
+6. Si una petición choca con este archivo, pregunta antes de decidir.
+7. Al cerrar cada sesión, actualiza "Estado actual".
+
+## Fases
+
+| Fase | Entregable | Hecho cuando |
+|---|---|---|
+| 0 | Auditoría del esquema + migraciones (tablas, funciones, RLS, triggers, grants, seed) + checks | Hermann corre el SQL y los checks pasan, incluida lectura anónima = 0 filas |
+| 1 | `_styles.css`, `_supabase.js`, `_layout.js`, `_mtm.js` + pruebas, `index.html` | Login con 3 roles; las 4 pruebas del motor pasan |
+| 2 | `maestros.html`, `precios.html` | CRUD con validaciones; variación > 5% advierte |
+| 3 | `coberturas.html` (wizard + transacciones + soportes en Storage) | `objetivo_riesgo` < 50 bloquea; roll-over atómico |
+| 4 | `mtm.html` | Valoración diaria sin duplicar; totales USD/COP |
+| 5 | `facturas.html` (liquidación vs cobertura), `novedades.html` | Nadie aprueba lo propio, probado contra la API |
+| 6 | `alertas.html` (vistas SQL), `dashboard.html` | Carga < 2 s con el seed |
+| 7 | `informes.html` (3 imprimibles), `usuarios.html` | Admin no puede editarse a sí mismo |
+| 8 | `vercel.json`, README de despliegue, prueba de seguridad final | Reporte de seguridad completo |
+
+## Prueba de seguridad final (obligatoria antes de producción)
+
+Desde la consola del navegador con la anon key, sin sesión y luego con cada rol: leer cada tabla, insertar, aprobar una novedad propia, actualizar y borrar en `valoracion_mtm`. Documentar esperado vs obtenido en `supabase/checks/security_report.md`.
+
+## Camino a Pro (no construir, no bloquear)
+
+- `valorar()` intercambiable por Black-Scholes; `metodo_calculo` ya en `valoracion_mtm`.
+- Tablas futuras: `escenario_simulacion`, `margin_call`, `conciliacion`, `bitacora_decision`.
+- Si Pro cambia de frontend, la BD y las funciones SQL se reutilizan.
+
+## Estado actual
+
+- 16/11/2026 · Fase 0 diseñada y aprobada (`docs/fase0-diseno.md`). Migraciones `001`–`008` con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `01`–`07` escritos. **No ejecutados en Supabase**: Hermann debe correrlos en orden (ver `supabase/checks/00_README.md`), reemplazar el NIT del seed y devolver la salida de los checks.
+- Verificación local: sin Postgres disponible; solo chequeo de sintaxis con pglast. La semántica (triggers, RLS, seed) se valida con los checks en Supabase.
+- Frontend: sin iniciar. Fase 1 arranca cuando los checks pasen.
