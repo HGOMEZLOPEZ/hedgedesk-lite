@@ -348,3 +348,56 @@ Si los precios pasan por aprobación, varias capturas pendientes de la misma fec
 | H | Seed: ¿contrapartes y proveedores reales (Bancolombia, Banco de Bogotá, Marex, Cargill, ADM como en el Excel) o ficticios? | Reales si ya son los suyos; se pueden editar luego |
 
 Con las respuestas escribo las 8 migraciones con sus reversas y los checks, y te paso el orden exacto para correrlos.
+
+---
+
+## 6. Ajuste 26/11/2026 · HedgeDesk dentro de la plataforma compartida
+
+**Decisión de Hermann:** un solo proyecto Supabase aloja todas las herramientas. Cada una tiene su esquema. HedgeDesk vive en `hedge`. La identidad (empresa, perfil, acceso por app) ya existe en `core` y la usa también `ppto`.
+
+### 6.1 Lo que ya ofrece `core` (inspeccionado con `00c`)
+
+| Objeto | Uso para HedgeDesk |
+|---|---|
+| `core.empresa (id, nombre, nit, activa)` | Tenant. Reemplaza a `public.empresa` |
+| `core.perfil (id = auth.users.id, empresa_id, email, nombre, activo, es_superadmin)` | Usuario. Reemplaza a `public.profiles`. Lo crea el trigger `core_on_auth_user_created` |
+| `core.acceso_app (usuario_id, app_codigo, rol, activo, otorgado_por)` | Rol **por herramienta**. HedgeDesk usa `app_codigo = 'hedge'` (por confirmar con `00d`) |
+| `core.app (codigo, roles text[], activa)` | Catálogo de herramientas. HedgeDesk debe estar registrada con roles `administrador, operador, consultor` |
+| `core.mi_empresa_id()`, `core.mi_rol(app)`, `core.tiene_rol(app, roles[])`, `core.es_superadmin()` | Helpers de RLS que usa `ppto` |
+| `core.asignar_acceso`, `core.quitar_acceso`, `core.activar_usuario` | Ruta única para dar o quitar acceso. `usuarios.html` los llama |
+| `core.auditoria` + `core.fn_auditar()` | Bitácora común. Se evalúa engancharla a las tablas de `hedge` cuando se vea su código |
+
+Todas las tablas de `core` y `ppto` tienen RLS, solo SELECT para `authenticated` y nada para `anon`. Las escrituras van por funciones `SECURITY DEFINER`.
+
+### 6.2 Cambios al modelo de la sección 2
+
+1. **Esquema `hedge`** con las 9 tablas de negocio: `commodity`, `contraparte`, `contrato_compra`, `factura`, `precio_mercado`, `cobertura`, `novedad`, `transaccion_derivado`, `valoracion_mtm`. Mismas columnas, reglas, triggers de aprobación y ledger inmutable ya aprobados.
+2. **Se eliminan** `empresa` y `profiles` propios y el trigger `handle_new_user` sobre `auth.users`. `empresa_id` apunta a `core.empresa(id)`; `created_by` y `approved_by` apuntan a `core.perfil(id)`.
+3. **Nueva `hedge.config`** (PK `empresa_id` → `core.empresa`): moneda funcional y de exposición, banda de efectividad, días de alerta, tolerancia de variación de precios. Solo la edita el administrador de HedgeDesk.
+4. **Helpers propios** que envuelven a `core`, para que las políticas queden iguales a las aprobadas:
+   - `hedge.mi_rol()` = `core.mi_rol('hedge')`.
+   - `hedge.mi_empresa_id()` = `core.mi_empresa_id()` **solo si** `hedge.mi_rol()` no es nulo. Así, estar inscrito en la plataforma no da acceso a HedgeDesk: hace falta un acceso `hedge` activo.
+   - `hedge.es_admin()`, `hedge.es_operador_o_admin()`.
+   - El superadministrador de la plataforma **no** obtiene acceso automático a los datos de HedgeDesk. Necesita su acceso `hedge` como cualquiera (regla 3 de seguridad de CLAUDE.md).
+5. **Usuarios y roles** se gestionan con las funciones de `core`. La regla "un admin no se edita a sí mismo" se valida contra el código de `core.fn_acceso_guard` (`00d`). Si no la cumple, se propone el ajuste a Hermann porque toca la plataforma.
+6. **Escrituras**: se mantiene el modelo aprobado (INSERT/UPDATE directo sobre las tablas, protegido por políticas y triggers). `ppto` usa solo funciones RPC; ambos modelos dejan la seguridad en Postgres. El roll-over y la aprobación siguen siendo atómicos dentro del trigger.
+7. **Grants**: `USAGE` del esquema `hedge` solo para `authenticated`. Misma matriz de la sección 3 sobre las tablas de `hedge`. `anon` sin nada. Privilegios por defecto del esquema revocados.
+8. **RLS automático**: el event trigger `ensure_rls` solo cubre `public`; las migraciones activan RLS explícitamente en `hedge`.
+9. **Storage**: bucket privado `hedge-soportes`, ruta `{empresa_id}/{entidad}/{id}/{archivo}`.
+10. **API**: Hermann agrega `hedge` en Settings → API → Exposed schemas. El cliente JS usa `createClient(url, key, { db: { schema: 'hedge' } })` y `supabase.schema('core').rpc(...)` para lo de plataforma.
+11. **Seed**: usa la empresa existente de `core.empresa`; no crea empresa ni pide NIT. Los accesos de prueba se dan con `core.asignar_acceso`.
+
+### 6.3 Migraciones resultantes (reemplazan a las de `public`, nunca ejecutadas)
+
+| Archivo | Contenido |
+|---|---|
+| `001_hedge_base` | esquema `hedge`, registro de la app en `core.app` si falta, `hedge.config`, helpers |
+| `002_hedge_maestros` | commodity, contraparte |
+| `003_hedge_operacion` | contrato_compra, factura, precio_mercado, cobertura |
+| `004_hedge_ledger_y_novedad` | transaccion_derivado, novedad, valoracion_mtm, vista, motor SQL |
+| `005_hedge_aprobacion` | triggers de captura, aprobación y efectos |
+| `006_hedge_rls_grants` | RLS, políticas, grants |
+| `007_hedge_storage` | bucket `hedge-soportes` |
+| `008_hedge_seed` | datos de prueba sobre la empresa de `core` |
+
+Única escritura fuera de `hedge`: registrar la app en `core.app` (y los accesos de prueba vía `core.asignar_acceso`). Requiere el visto bueno de Hermann porque toca la plataforma.

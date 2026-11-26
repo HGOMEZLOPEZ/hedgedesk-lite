@@ -25,6 +25,7 @@ Cada migración se pega completa y se corre una sola vez. Si una falla a mitad, 
 | `00_inventario.sql` | **Correr primero, antes de cualquier migración.** Qué tablas, funciones, políticas, triggers, grants, buckets, usuarios y datos existen, comparado con la Fase 0 | La fila VEREDICTO dice desde dónde seguir |
 | `00b_objetos_ajenos.sql` | Código de los triggers sobre `auth.users`, event triggers, funciones de public y esquemas no estándar | Ninguno debe escribir en tablas de public que crea HedgeDesk |
 | `00c_esquemas_core_ppto.sql` | Tablas, columnas, RLS, políticas, privilegios y funciones de los esquemas `core` y `ppto` de la otra app | Insumo para decidir convivencia o integración |
+| `00d_core_detalle.sql` | Apps registradas, empresa, perfiles con accesos, restricciones, triggers y código de las funciones de `core` | Insumo para escribir las migraciones de `hedge` |
 | `01_rls_activo.sql` | RLS activo en las 11 tablas | 0 filas |
 | `02_politicas.sql` | Ninguna política abierta (`USING (true)`) ni para `public`/`anon`; conteo por tabla | 0 filas en la segunda consulta |
 | `03_grants.sql` | `anon` sin privilegios; matriz de `authenticated` | 0 filas para anon; matriz igual a `docs/fase0-diseno.md` §3 |
