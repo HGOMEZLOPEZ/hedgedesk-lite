@@ -1,37 +1,42 @@
-# Checks de la Fase 0
+# Migraciones y checks de HedgeDesk Lite
 
-Todo se corre en el SQL Editor de Supabase (como `postgres`, que no está sujeto a RLS), salvo el check 07 que se corre desde la consola del navegador.
+HedgeDesk vive en el esquema `hedge` del proyecto Supabase compartido. La empresa, los perfiles y los roles por app vienen de `core`. Nada de esto toca `ppto` ni las otras herramientas.
 
-## Orden de ejecución de las migraciones
+Todo se corre en el SQL Editor de Supabase, salvo el check 07, que se corre desde la consola del navegador. Cada archivo se pega completo y se corre una sola vez. Cada consulta devuelve una sola tabla.
 
-```
-supabase/migrations/001_base.sql
-supabase/migrations/002_maestros.sql
-supabase/migrations/003_operacion.sql
-supabase/migrations/004_ledger_y_novedad.sql
-supabase/migrations/005_aprobacion.sql
-supabase/migrations/006_rls_grants.sql
-supabase/migrations/007_storage.sql
-supabase/migrations/008_seed.sql          ← antes, reemplazar el NIT '000.000.000-0'
-supabase/seed_usuarios.sql                ← después de invitar a los usuarios
-```
+## Orden de ejecución
 
-Cada migración se pega completa y se corre una sola vez. Si una falla a mitad, corre su `.down.sql` y vuelve a correrla. Para deshacer todo: los `.down.sql` en orden inverso (008 → 001).
+| Paso | Archivo | Qué hace |
+|---|---|---|
+| 1 | `migrations/001_hedge_base.sql` | Crea el esquema `hedge`, la configuración y los helpers |
+| 2 | `migrations/002_hedge_maestros.sql` | Commodities y contrapartes |
+| 3 | `migrations/003_hedge_operacion.sql` | Contratos, facturas, precios y coberturas |
+| 4 | `migrations/004_hedge_ledger_y_novedad.sql` | Ledger, novedades, valoraciones, vista y motor |
+| 5 | `migrations/005_hedge_aprobacion.sql` | Triggers de aprobación y auditoría |
+| 6 | `migrations/006_hedge_rls_grants.sql` | RLS, políticas y permisos |
+| 7 | `migrations/007_hedge_storage.sql` | Bucket privado `hedge-soportes` |
+| 8 | `migrations/008_hedge_seed.sql` | Datos de prueba sobre la empresa de `core` |
+| 9 | Dashboard → Settings → API → Exposed schemas | Agregar `hedge` y guardar |
+| 10 | Authentication → Users → Add user | Crear el usuario operador y el consultor de prueba |
+| 11 | `seed_usuarios.sql` | Darles acceso a `hedge` (editar los correos antes) |
+
+Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para deshacer todo: los `.down.sql` en orden inverso, de 008 a 001.
 
 ## Checks
 
-| Archivo | Qué verifica | Resultado esperado |
+| Archivo | Cuándo | Resultado esperado |
 |---|---|---|
-| `00_inventario.sql` | **Correr primero, antes de cualquier migración.** Qué tablas, funciones, políticas, triggers, grants, buckets, usuarios y datos existen, comparado con la Fase 0 | La fila VEREDICTO dice desde dónde seguir |
-| `00b_objetos_ajenos.sql` | Código de los triggers sobre `auth.users`, event triggers, funciones de public y esquemas no estándar | Ninguno debe escribir en tablas de public que crea HedgeDesk |
-| `00c_esquemas_core_ppto.sql` | Tablas, columnas, RLS, políticas, privilegios y funciones de los esquemas `core` y `ppto` de la otra app | Insumo para decidir convivencia o integración |
-| `00d_core_detalle.sql` | Apps registradas, empresa, perfiles con accesos, restricciones, triggers y código de las funciones de `core` | Insumo para escribir las migraciones de `hedge` |
-| `01_rls_activo.sql` | RLS activo en las 11 tablas | 0 filas |
-| `02_politicas.sql` | Ninguna política abierta (`USING (true)`) ni para `public`/`anon`; conteo por tabla | 0 filas en la segunda consulta |
-| `03_grants.sql` | `anon` sin privilegios; matriz de `authenticated` | 0 filas para anon; matriz igual a `docs/fase0-diseno.md` §3 |
-| `04_funciones.sql` | Funciones `SECURITY DEFINER` con `search_path` fijado; triggers instalados | 0 filas en la primera consulta |
-| `05_motor_casos.sql` | Los 4 casos de prueba del motor en SQL | Valores exactos indicados en el archivo |
-| `06_seed.sql` | Conteos del seed y MTM esperado de las 4 posiciones vigentes | Valores indicados en el archivo |
-| `07_lectura_anonima.md` | Lectura e inserción anónima con la anon key | Ningún 200 con filas; todo `permission denied` |
+| `00_inventario.sql` | Histórico: estado inicial de `public` | Ya corrido el 26/11/2026: `public` vacío |
+| `00b_objetos_ajenos.sql` | Histórico | Ya corrido: triggers de `core` sobre `auth.users` |
+| `00c_esquemas_core_ppto.sql` | Histórico | Ya corrido: estructura de `core` y `ppto` |
+| `00d_core_detalle.sql` | Histórico | Ya corrido: apps, empresa y funciones de `core` |
+| `01_rls_activo.sql` | Después del paso 6 | 10 tablas, todas con RLS |
+| `02_politicas.sql` | Después del paso 7 | Ninguna política abierta; comandos por tabla según el archivo |
+| `03_grants.sql` | Después del paso 6 | anon sin nada; authenticated según la matriz del archivo |
+| `04_funciones.sql` | Después del paso 5 | Ninguna función sin `search_path` |
+| `05_motor_casos.sql` | Después del paso 4 | Columna `cuadra` en true en todas las filas |
+| `06_seed.sql` | Después del paso 8 | Conteos y MTM del archivo |
+| `07_lectura_anonima.md` | Después del paso 9 | Todo `permission denied`, nunca 200 |
+| `08_accesos.sql` | Después del paso 11 | Tú como admin, operador y consultor con su rol |
 
-Devuélveme la salida de cada uno (copiar y pegar basta).
+Pégame la salida de cada uno.

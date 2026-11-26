@@ -54,11 +54,17 @@ hedgedesk-lite/
 
 ## Modelo de datos
 
-Tenant: `empresa_id`. Las tablas padre lo llevan; los hijos heredan alcance por FK + `EXISTS` contra el padre, sin duplicar el campo salvo que simplifique mucho una política.
+**Plataforma compartida.** El proyecto Supabase aloja varias herramientas, cada una en su esquema (`ppto`, `hedge`, …). HedgeDesk vive en el esquema **`hedge`**; nunca escribe en `public` ni en los esquemas de otras herramientas. La identidad es común y vive en `core` (no se modifica desde HedgeDesk):
+- `core.empresa` (tenant), `core.perfil` (espejo de `auth.users`, lo crea el trigger `core_on_auth_user_created`), `core.acceso_app` (rol por app: `hedge` → `admin`, `operador`, `consultor`), `core.app`, `core.auditoria`.
+- `core.mi_rol('hedge')` devuelve el rol vigente; el administrador general (`es_superadmin`) es `admin` en todas las apps. `core.asignar_acceso`, `core.quitar_acceso` y `core.activar_usuario` solo los usa el administrador general (o SQL directo). `core.fn_acceso_guard` impide cambiar los propios permisos.
 
-- Maestros: `empresa`, `profiles` (espeja `auth.users`: `rol`, `empresa_id`, `nombre`, `email`, `activo`), `commodity`, `contraparte`
-- Operación: `contrato_compra`, `factura`, `precio_mercado`, `cobertura`, `novedad`
-- Auditoría inmutable: `transaccion_derivado`, `valoracion_mtm`
+Tenant: `empresa_id` → `core.empresa`. Las tablas padre lo llevan; los hijos heredan alcance por FK + `EXISTS` contra el padre, sin duplicar el campo salvo que simplifique mucho una política. `created_by` y `approved_by` → `core.perfil`.
+
+- Configuración: `hedge.config` (por empresa: banda de efectividad, días de alerta, tolerancia de variación)
+- Maestros: `hedge.commodity`, `hedge.contraparte`
+- Operación: `hedge.contrato_compra`, `hedge.factura`, `hedge.precio_mercado`, `hedge.cobertura`, `hedge.novedad`
+- Auditoría inmutable: `hedge.transaccion_derivado`, `hedge.valoracion_mtm`; además las tablas editables registran en `core.auditoria` con `core.fn_auditar`
+- Cliente JS: `createClient(url, key, { db: { schema: 'hedge' } })`; lo de plataforma con `supabase.schema('core').rpc(...)`. `hedge` debe estar en Settings → API → Exposed schemas.
 
 Si Hermann comparte el `hedgedesk_schema.sql` existente, audítalo contra este archivo antes de escribir migraciones nuevas. Versiones anteriores listaban 9 tablas sin `factura` ni `novedad`; los módulos las necesitan.
 
@@ -76,17 +82,17 @@ Diseño completo y decisiones aprobadas: `docs/fase0-diseno.md`.
    ```sql
    SELECT tablename, policyname, cmd, roles FROM pg_policies WHERE schemaname='public';
    ```
-2. Funciones `SECURITY DEFINER` con `SET search_path = public` para evitar recursión: `my_empresa_id()`, `my_rol()`, `is_admin()`, `is_operador_or_admin()`.
-3. Acceso global solo con `rol = 'administrador'`. Perfil sin `empresa_id` no ve nada.
+2. Funciones `SECURITY DEFINER` con `SET search_path = ''` y nombres calificados: `hedge.mi_empresa_id()`, `hedge.mi_rol()`, `hedge.es_admin()`, `hedge.es_operador_o_admin()`, `hedge.es_sql_directo()`. Envuelven a `core`. `hedge.mi_empresa_id()` es NULL si el usuario no tiene acceso `hedge` activo: estar en la plataforma no da acceso a HedgeDesk.
+3. Acceso total en HedgeDesk solo con rol `admin` de la app `hedge`. Perfil inactivo, sin empresa o sin acceso `hedge` no ve nada.
 4. `GRANT` explícitos a `authenticated`. RLS decide filas; GRANT decide si se toca la tabla. Sin GRANT el error es `permission denied for table` y no menciona RLS.
 5. `transaccion_derivado` y `valoracion_mtm`: sin políticas ni GRANT de UPDATE/DELETE. Correcciones se hacen con una `novedad` aprobada que inserta un registro compensatorio, nunca editando el original.
-6. `profiles`: un admin no puede cambiar su propio rol ni desactivarse (política con `id <> auth.uid()` + selector deshabilitado en la UI).
-7. `anon` no tiene GRANT sobre ninguna tabla de negocio.
+6. Usuarios y roles: los gestiona el administrador general con las funciones de `core`. Nadie cambia sus propios permisos (`core.fn_acceso_guard` y `core.fn_perfil_guard`); la UI deshabilita además la fila propia.
+7. `anon` no tiene USAGE sobre el esquema `hedge` ni GRANT sobre ninguna tabla.
 
 ## Flujo de aprobación (forzado por triggers)
 
 - Todo registro sujeto a aprobación entra como `pendiente` con `created_by = auth.uid()`, sin importar lo que mande el cliente.
-- Solo `administrador` y `operador` cambian estado, y **nunca sobre algo que ellos mismos crearon**. Se valida en el trigger y en la política; la UI solo lo refleja.
+- Solo `admin` y `operador` cambian estado, y **nunca sobre algo que ellos mismos crearon**. Se valida en el trigger y en la política; la UI solo lo refleja.
 - Estados de novedad: `pendiente → aprobada | rechazada → cerrada`. Rechazo exige motivo.
 - Índices únicos parciales (`WHERE status = 'aprobada'`) cuando varias capturas pendientes del mismo dato son legítimas. **Un índice parcial no sirve para `ON CONFLICT`**: usa `insert` / `update` explícitos, nunca `upsert` sobre esas columnas.
 
@@ -143,7 +149,7 @@ Casos de prueba obligatorios en `tests/mtm.test.html` (deben cuadrar exacto):
 --navy #0A2342  --blue #1464A0  --teal #0D9A8A  --amber #E8A020
 --red  #C0392B  --gray #F4F7FA  --text #1A1A1A  --muted #5F5E5A
 ```
-- Sidebar fijo (logo, menú con badges de pendientes/alertas, TRM del día, usuario + rol + salir). "Usuarios" solo para administrador.
+- Sidebar fijo (logo, menú con badges de pendientes/alertas, TRM del día, usuario + rol + salir). "Usuarios" solo para el administrador general (`core.es_superadmin()`), porque solo él asigna accesos.
 - Dashboard: exposición total USD, % cubierto, P&L MTM del día, coberturas fuera de rango NIIF 9; tabla de posiciones con filtro por instrumento; exposición por commodity (barras CSS); alertas del día.
 - MTM verde si > 0, rojo si < 0. Días al vencimiento: rojo ≤ 15, ámbar ≤ 30.
 - Consultor: ninguna acción de escritura visible.
@@ -187,7 +193,8 @@ Desde la consola del navegador con la anon key, sin sesión y luego con cada rol
 
 ## Estado actual
 
-- 16/11/2026 · Fase 0 diseñada y aprobada (`docs/fase0-diseno.md`). Migraciones `001`–`008` con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `01`–`07` escritos. **No ejecutados en Supabase**: Hermann debe correrlos en orden (ver `supabase/checks/00_README.md`), reemplazar el NIT del seed y devolver la salida de los checks.
-- Verificación local: sin Postgres ni parser SQL disponible; solo revisión manual y chequeo estructural de bloques. La sintaxis y la semántica (triggers, RLS, seed) se validan al correr en Supabase.
-- 26/11/2026 · Inventario corrido (`supabase/checks/00_inventario.sql`): public **vacío**, Postgres 17.12, 1 usuario en Auth, anon sin privilegios, sin buckets. Objetos ajenos a HedgeDesk: función `public.rls_auto_enable` (security definer) y triggers `core_on_auth_user_created` y `core_on_auth_user_email_updated` sobre `auth.users`. Resultado de `00b_objetos_ajenos.sql`: el proyecto ya aloja **otra app** en los esquemas `core` (5 tablas, 17 funciones) y `ppto` (4 tablas, 9 funciones). Los triggers `core_*` insertan cada usuario nuevo de Auth en `core.perfil` y lo asignan automáticamente a la primera `core.empresa` activa. `rls_auto_enable` es el event trigger `ensure_rls` que activa RLS en toda tabla nueva de public: compatible con las migraciones. **Decisión de Hermann (26/11/2026)**: el proyecto Supabase es una plataforma compartida por todas las herramientas (presupuesto, HedgeDesk y las que vengan). Cada herramienta tiene su propio esquema y sus propias tablas; HedgeDesk vivirá en el esquema `hedge`, no en `public`. Las migraciones 001–008 (escritas para `public`, nunca ejecutadas) se reescribirán para `hedge`. Resultado de `00c`: `core` ya tiene `empresa`, `perfil`, `acceso_app` (rol por app), `app`, `auditoria` y helpers `mi_empresa_id()`, `mi_rol(app)`, `tiene_rol`, `es_superadmin`; todo con RLS y escrituras por funciones. Ajuste de diseño propuesto en `docs/fase0-diseno.md` §6. **Pendiente**: aprobación de Hermann y salida de `supabase/checks/00d_core_detalle.sql` (código de las funciones de core, apps registradas, empresa).
+- 26/11/2026 · Supabase inspeccionado con `supabase/checks/00_inventario.sql`, `00b`, `00c` y `00d` (solo lectura): Postgres 17.12, `public` vacío, plataforma `core` + herramienta `ppto` ya instaladas, app `hedge` ya registrada en `core.app` con roles `admin, operador, consultor`, una empresa (Santa Anita Nápoles, NIT por definir en core) y un usuario: Hermann, administrador general (por eso es `admin` en hedge sin fila en `acceso_app`).
+- Decisión de Hermann: HedgeDesk vive en el esquema `hedge` de la plataforma compartida y usa la identidad de `core` (`docs/fase0-diseno.md` §6).
+- Migraciones `001_hedge_base` a `008_hedge_seed` reescritas para `hedge`, con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `01`–`08`. Las versiones para `public` se retiraron sin haberse ejecutado. **Nada de `hedge` se ha corrido en Supabase**: Hermann sigue el orden de `supabase/checks/00_README.md` y devuelve la salida de cada check.
+- Verificación local: sin Postgres ni parser SQL disponible; solo revisión manual y barrido de referencias. La sintaxis y la semántica se validan al correr en Supabase.
 - Frontend: sin iniciar. Fase 1 arranca cuando los checks pasen.

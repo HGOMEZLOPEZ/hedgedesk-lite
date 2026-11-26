@@ -1,0 +1,25 @@
+-- Reversa de 005_hedge_aprobacion.sql (no borra lo ya registrado en core.auditoria)
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.novedad;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.cobertura;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.precio_mercado;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.factura;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.contrato_compra;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.contraparte;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.commodity;
+DROP TRIGGER IF EXISTS trg_90_auditoria ON hedge.config;
+DROP TRIGGER IF EXISTS trg_02_validar ON hedge.valoracion_mtm;
+DROP TRIGGER IF EXISTS trg_50_aprobada ON hedge.novedad;
+DROP TRIGGER IF EXISTS trg_03_flujo ON hedge.novedad;
+DROP TRIGGER IF EXISTS trg_00_captura ON hedge.novedad;
+DROP TRIGGER IF EXISTS trg_50_aprobada ON hedge.cobertura;
+DROP TRIGGER IF EXISTS trg_03_flujo ON hedge.cobertura;
+DROP TRIGGER IF EXISTS trg_00_captura ON hedge.cobertura;
+DROP TRIGGER IF EXISTS trg_03_flujo ON hedge.precio_mercado;
+DROP TRIGGER IF EXISTS trg_00_captura ON hedge.precio_mercado;
+DROP TRIGGER IF EXISTS trg_03_flujo ON hedge.factura;
+DROP TRIGGER IF EXISTS trg_00_captura ON hedge.factura;
+DROP FUNCTION IF EXISTS hedge.fn_valoracion_validar();
+DROP FUNCTION IF EXISTS hedge.fn_novedad_aprobada();
+DROP FUNCTION IF EXISTS hedge.fn_cobertura_aprobada();
+DROP FUNCTION IF EXISTS hedge.fn_flujo_aprobacion();
+DROP FUNCTION IF EXISTS hedge.fn_captura_insert();

@@ -1,12 +1,7 @@
--- Check 01 · RLS activo en todas las tablas de public
--- Esperado: 0 filas
-SELECT tablename
-FROM pg_tables
-WHERE schemaname = 'public' AND NOT rowsecurity
-ORDER BY tablename;
-
--- Referencia: las 11 tablas con RLS
-SELECT tablename, rowsecurity
-FROM pg_tables
-WHERE schemaname = 'public'
-ORDER BY tablename;
+-- Check 01 · RLS activo en todas las tablas de hedge
+-- Esperado: 10 filas, todas con rls = true
+SELECT c.relname AS tabla, c.relrowsecurity AS rls
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'hedge' AND c.relkind IN ('r','p')
+ORDER BY c.relrowsecurity, c.relname;

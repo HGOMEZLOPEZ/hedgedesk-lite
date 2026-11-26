@@ -401,3 +401,15 @@ Todas las tablas de `core` y `ppto` tienen RLS, solo SELECT para `authenticated`
 | `008_hedge_seed` | datos de prueba sobre la empresa de `core` |
 
 Única escritura fuera de `hedge`: registrar la app en `core.app` (y los accesos de prueba vía `core.asignar_acceso`). Requiere el visto bueno de Hermann porque toca la plataforma.
+
+### 6.4 Confirmado con `00d` y ajustes finales (26/11/2026)
+
+- La app `hedge` **ya está registrada** en `core.app` con roles `admin, operador, consultor`. La migración 001 solo verifica que exista; no escribe en `core`.
+- Los roles se llaman `admin`, `operador`, `consultor` (no `administrador`).
+- **Se corrige §6.2 punto 4**: `core.mi_rol()` devuelve `admin` al administrador general en cualquier app activa. HedgeDesk sigue esa regla de la plataforma en lugar de crear una excepción. El superadmin solo se asigna desde el SQL Editor (`core.fn_perfil_guard`).
+- Solo el administrador general asigna, quita o bloquea accesos (`core.puede_administrar`). `usuarios.html` será una pantalla del administrador general; un `admin` de HedgeDesk que no sea administrador general no gestiona usuarios.
+- "Nadie cambia sus propios permisos" ya lo garantiza `core.fn_acceso_guard`; "nadie edita su propio perfil", `core.fn_perfil_guard`.
+- `hedge.es_sql_directo()` envuelve a `core.es_sql_directo()` (sin JWT o con `service_role`). Reemplaza la condición `auth.uid() IS NULL` de las migraciones anteriores.
+- Auditoría: las tablas editables de `hedge` llevan `trg_90_auditoria` con `core.fn_auditar`, igual que `core` y `ppto`. El ledger y las valoraciones no, porque ya son inmutables y guardan `created_by`.
+- El seed no crea empresa: usa la primera empresa activa de `core`. Sus filas van marcadas (`CT-SEED-*`, `FA-SEED-*`, tickets `SEED-*`, precios con fuente `seed`) y la reversa borra solo eso.
+- Las FK de `created_by`/`approved_by` a `core.perfil` impiden borrar de Auth a un usuario que ya registró operaciones: se bloquea con `core.activar_usuario`, no se borra.

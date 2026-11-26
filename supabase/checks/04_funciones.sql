@@ -1,23 +1,25 @@
--- Check 04 · Funciones y triggers
-
--- 4a · SECURITY DEFINER sin search_path fijado. Esperado: 0 filas
-SELECT p.proname
+-- Check 04 · Funciones y triggers de hedge
+-- Una sola tabla. Esperado:
+--   ninguna fila con estado 'SIN search_path'
+--   triggers: los de captura, flujo, aprobación, validación, empresa, updated_at,
+--             inmutabilidad y auditoría por tabla (referencia)
+--   ningún trigger de hedge sobre auth.users
+SELECT 'función' AS tipo, p.proname::text AS objeto,
+       CASE WHEN p.prosecdef THEN 'security definer' ELSE 'invoker' END
+       || CASE WHEN EXISTS (SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) c WHERE c LIKE 'search_path=%')
+               THEN ' · search_path fijo' ELSE ' · SIN search_path' END AS estado
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname = 'public'
-  AND p.prosecdef
-  AND NOT EXISTS (
-    SELECT 1 FROM unnest(COALESCE(p.proconfig, ARRAY[]::text[])) AS c
-    WHERE c LIKE 'search_path=%');
-
--- 4b · Triggers instalados por tabla (referencia)
-SELECT event_object_table AS tabla, trigger_name, action_timing, string_agg(event_manipulation, ',' ORDER BY event_manipulation) AS eventos
-FROM information_schema.triggers
-WHERE trigger_schema = 'public'
-GROUP BY 1, 2, 3
-ORDER BY 1, 3, 2;
-
--- 4c · Triggers sobre auth.users. Esperado: on_auth_user_created, on_auth_user_email_updated
-SELECT trigger_name, event_manipulation
-FROM information_schema.triggers
-WHERE event_object_schema = 'auth' AND event_object_table = 'users' AND trigger_name LIKE 'on_auth_user_%';
+WHERE n.nspname = 'hedge' AND p.prokind = 'f'
+UNION ALL
+SELECT 'trigger · ' || c.relname::text, string_agg(t.tgname::text, ', ' ORDER BY t.tgname), count(*)::text || ' triggers'
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'hedge' AND NOT t.tgisinternal
+GROUP BY c.relname
+UNION ALL
+SELECT 'trigger · auth.users', t.tgname::text, 'ejecuta ' || t.tgfoid::regprocedure::text
+FROM pg_trigger t
+WHERE t.tgrelid = 'auth.users'::regclass AND NOT t.tgisinternal
+ORDER BY 1, 2;
