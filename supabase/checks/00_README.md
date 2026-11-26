@@ -22,6 +22,7 @@ Cada migración se pega completa y se corre una sola vez. Si una falla a mitad, 
 
 | Archivo | Qué verifica | Resultado esperado |
 |---|---|---|
+| `00_inventario.sql` | **Correr primero, antes de cualquier migración.** Qué tablas, funciones, políticas, triggers, grants, buckets, usuarios y datos existen, comparado con la Fase 0 | La fila VEREDICTO dice desde dónde seguir |
 | `01_rls_activo.sql` | RLS activo en las 11 tablas | 0 filas |
 | `02_politicas.sql` | Ninguna política abierta (`USING (true)`) ni para `public`/`anon`; conteo por tabla | 0 filas en la segunda consulta |
 | `03_grants.sql` | `anon` sin privilegios; matriz de `authenticated` | 0 filas para anon; matriz igual a `docs/fase0-diseno.md` §3 |

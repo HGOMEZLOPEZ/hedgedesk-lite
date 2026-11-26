@@ -188,5 +188,6 @@ Desde la consola del navegador con la anon key, sin sesión y luego con cada rol
 ## Estado actual
 
 - 16/11/2026 · Fase 0 diseñada y aprobada (`docs/fase0-diseno.md`). Migraciones `001`–`008` con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `01`–`07` escritos. **No ejecutados en Supabase**: Hermann debe correrlos en orden (ver `supabase/checks/00_README.md`), reemplazar el NIT del seed y devolver la salida de los checks.
-- Verificación local: sin Postgres disponible; solo chequeo de sintaxis con pglast. La semántica (triggers, RLS, seed) se valida con los checks en Supabase.
+- Verificación local: sin Postgres ni parser SQL disponible; solo revisión manual y chequeo estructural de bloques. La sintaxis y la semántica (triggers, RLS, seed) se validan al correr en Supabase.
+- 26/11/2026 · Hermann no sabe si algo se corrió en Supabase. Antes de ejecutar migraciones, correr `supabase/checks/00_inventario.sql` (solo lectura) y decidir según el veredicto: vacío → correr 001–008; esquema viejo de mayo → limpiar primero; Fase 0 a medias → seguir desde la migración que falte.
 - Frontend: sin iniciar. Fase 1 arranca cuando los checks pasen.
