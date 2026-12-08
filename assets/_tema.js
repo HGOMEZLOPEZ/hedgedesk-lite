@@ -9,7 +9,11 @@
 
   window.hdCambiarTema = function () {
     var nuevo = document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro';
-    document.documentElement.dataset.tema = nuevo;
+    var raiz = document.documentElement;
+    raiz.classList.add('cambiando-tema');
+    raiz.dataset.tema = nuevo;
+    clearTimeout(window.__hdTemaT);
+    window.__hdTemaT = setTimeout(function () { raiz.classList.remove('cambiando-tema'); }, 450);
     try { localStorage.setItem('hd-tema', nuevo); } catch (e) { /* sin persistencia */ }
     document.dispatchEvent(new CustomEvent('hd-tema', { detail: nuevo }));
     return nuevo;

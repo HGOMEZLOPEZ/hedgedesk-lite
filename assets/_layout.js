@@ -242,7 +242,7 @@ async function cargarPendientes(ctx) {
   await Promise.all([...badges].map(async (b) => {
     const { count, error } = await supabase.from(b.dataset.pendientes)
       .select('id', { count: 'exact', head: true })
-      .eq('status', 'pendiente').neq('created_by', ctx.user.id);
+      .eq('status', 'pendiente').or(`created_by.is.null,created_by.neq.${ctx.user.id}`);
     if (error) { console.error('Pendientes', b.dataset.pendientes, error); return; }
     if (count > 0) {
       b.textContent = count;

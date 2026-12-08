@@ -66,7 +66,7 @@
     .barra-cab { display: flex; justify-content: space-between; gap: 8px; font-size: .86rem; margin-bottom: 5px; }
     .barra-cab strong { font-weight: 600; }
     .barra-pista { height: 26px; border-radius: 9px; background: var(--c-barra-pista); position: relative; overflow: hidden; }
-    .barra-lleno { height: 100%; border-radius: 9px; transition: width .6s ease; }
+    .barra-lleno { height: 100%; width: 0; border-radius: 9px; transition: width 1.1s var(--ease); }
     .barra-pie { font-size: .74rem; color: var(--c-suave); margin-top: 3px; display: flex; justify-content: space-between; gap: 8px; }
 
     .ficha { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: .68rem; font-weight: 700; color: #fff; flex: none; }
@@ -100,6 +100,11 @@
     .medidor-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .74rem; color: var(--c-suave); }
     .medidor-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
 
+    .medidor .tramo { stroke-dasharray: 100; stroke-dashoffset: 100; animation: hd-trazar .7s var(--ease) both; }
+    .medidor .aguja { transform-box: view-box; transform-origin: 150px 140px; transition: transform 1.3s cubic-bezier(.34, 1.3, .5, 1); }
+    .spark polyline { stroke-dasharray: 100; animation: hd-trazar 1.1s var(--ease) both; }
+    .trans, .alerta, .precio-fila { border-radius: 10px; transition: background-color .2s, transform .2s var(--ease); }
+    .trans:hover, .alerta:hover { background: color-mix(in srgb, var(--c-acento) 6%, transparent); transform: translateX(2px); }
     .vacio { color: var(--c-suave); font-size: .9rem; padding: 10px 0; }
     .error-tarjeta { color: var(--c-neg); font-size: .88rem; }
     .cargando-txt { color: var(--c-suave); font-size: .88rem; }
@@ -109,28 +114,29 @@
   <main id="contenido" class="contenido">
     <div class="tablero">
 
-      <section class="tarjeta" id="c-hero" aria-labelledby="t-hero">
+      <section class="tarjeta aparecer" style="--i:0" id="c-hero" aria-labelledby="t-hero">
         <div style="position:relative;z-index:1">
           <h2 id="t-hero">Resultado MTM del día</h2>
-          <div class="hero-monto" id="hero-monto"><span class="cargando-txt" style="color:var(--c-hero-suave)">Calculando…</span></div>
+          <div class="hero-monto" id="hero-monto"><span class="esqueleto" style="width:min(340px,80%);height:.9em"></span></div>
           <div class="hero-sub" id="hero-sub"></div>
         </div>
         <div class="hero-kpis" aria-live="polite">
-          <div class="hero-kpi"><span>Exposición total</span><strong id="k-expo">…</strong></div>
-          <div class="hero-kpi"><span>Cubierto</span><strong id="k-cub">…</strong></div>
-          <div class="hero-kpi"><span>Fuera de banda NIIF 9</span><strong id="k-banda">…</strong></div>
+          <div class="hero-kpi"><span title="Contratos de compra a precio spot más facturas por pagar sin contrato">Exposición en USD</span><strong id="k-expo"><span class="esqueleto" style="width:90px"></span></strong></div>
+          <div class="hero-kpi"><span>Cubierto · precio</span><strong id="k-cub"><span class="esqueleto" style="width:60px"></span></strong></div>
+          <div class="hero-kpi"><span>Cubierto · dólar</span><strong id="k-cubd"><span class="esqueleto" style="width:60px"></span></strong></div>
+          <div class="hero-kpi"><span>Fuera de banda NIIF 9</span><strong id="k-banda"><span class="esqueleto" style="width:40px"></span></strong></div>
         </div>
       </section>
 
-      <section class="tarjeta" id="c-trans" aria-labelledby="t-trans">
+      <section class="tarjeta aparecer elevable" style="--i:1" id="c-trans" aria-labelledby="t-trans">
         <div class="tarjeta-cabeza">
           <h2 id="t-trans">Transacciones recientes</h2>
           <span class="btn-redondo btn-esquina" title="El ledger completo llega con Coberturas (fase 3)" aria-hidden="true"><i class="ti ti-arrow-up-right"></i></span>
         </div>
-        <div id="trans-lista"><p class="cargando-txt">Cargando…</p></div>
+        <div id="trans-lista"><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span></div>
       </section>
 
-      <section class="tarjeta" id="c-mercado" aria-labelledby="t-mercado">
+      <section class="tarjeta aparecer elevable" style="--i:2" id="c-mercado" aria-labelledby="t-mercado">
         <div class="tarjeta-cabeza">
           <h2 id="t-mercado">Mercado y exposición</h2>
           <span class="muted" style="font-size:.8rem" id="mercado-fecha"></span>
@@ -138,28 +144,28 @@
         <div class="mercado">
           <div>
             <p class="subtitulo">Precios aprobados</p>
-            <div id="precios-lista"><p class="cargando-txt">Cargando…</p></div>
+            <div id="precios-lista"><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span></div>
           </div>
           <div>
             <p class="subtitulo">Exposición por commodity · cubierto vs. por cubrir</p>
-            <div id="barras"><p class="cargando-txt">Cargando…</p></div>
+            <div id="barras"><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span></div>
           </div>
         </div>
       </section>
 
-      <section class="tarjeta" id="c-alertas" aria-labelledby="t-alertas">
+      <section class="tarjeta aparecer elevable" style="--i:3" id="c-alertas" aria-labelledby="t-alertas">
         <div class="tarjeta-cabeza">
           <h2 id="t-alertas">Alertas del día</h2>
           <span class="etiqueta" id="alertas-total"></span>
         </div>
-        <div id="alertas" tabindex="-1"><p class="cargando-txt">Cargando…</p></div>
+        <div id="alertas" tabindex="-1"><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span></div>
       </section>
 
-      <section class="tarjeta" id="c-medidor" aria-labelledby="t-medidor">
+      <section class="tarjeta aparecer elevable" style="--i:4" id="c-medidor" aria-labelledby="t-medidor">
         <div class="tarjeta-cabeza">
           <h2 id="t-medidor">Nivel de cobertura</h2>
         </div>
-        <div class="medidor" id="medidor"><p class="cargando-txt">Cargando…</p></div>
+        <div class="medidor" id="medidor"><span class="esqueleto" style="width:240px;height:120px;border-radius:120px 120px 12px 12px"></span></div>
         <div class="medidor-leyenda" aria-hidden="true">
           <span><i style="background:var(--c-neg)"></i>&lt; 50 %</span>
           <span><i style="background:var(--amber)"></i>50–80 %</span>
@@ -168,7 +174,7 @@
         </div>
       </section>
 
-      <section class="tarjeta" id="c-pos" aria-labelledby="t-pos">
+      <section class="tarjeta aparecer elevable" style="--i:5" id="c-pos" aria-labelledby="t-pos">
         <div class="tarjeta-cabeza">
           <h2 id="t-pos">Posiciones vigentes</h2>
           <div>
@@ -184,7 +190,7 @@
               <th class="num">Cantidad vigente</th><th class="num">Strike</th><th class="num">Spot</th>
               <th class="num">MTM USD</th><th class="num">MTM COP</th><th class="num">Vence</th>
             </tr></thead>
-            <tbody id="pos-filas"><tr><td colspan="10" class="cargando-txt">Cargando…</td></tr></tbody>
+            <tbody id="pos-filas"><tr><td colspan="10"><span class="esqueleto esqueleto-bloque"></span></td></tr><tr><td colspan="10"><span class="esqueleto esqueleto-bloque"></span></td></tr><tr><td colspan="10"><span class="esqueleto esqueleto-bloque"></span></td></tr></tbody>
           </table>
         </div>
         <p class="muted" style="font-size:.78rem;margin:10px 0 0">MTM en Lite: valor intrínseco, sin valor tiempo (también en FX: sin puntos forward ni descuento). Exposición estimada a precio spot: contratos de compra activos en commodities y facturas aprobadas por pagar en dólares.</p>
@@ -218,11 +224,11 @@
         supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).order('fecha', { ascending: false }).limit(600),
         supabase.from('v_posicion_vigente').select('*').order('fecha_vencimiento'),
         supabase.from('contrato_compra').select('commodity_id, cantidad_total').eq('status', 'activo'),
-        supabase.from('factura').select('numero_factura, commodity_id, monto_usd, fecha_vencimiento').eq('status', 'aprobada').eq('status_pago', 'pendiente'),
+        supabase.from('factura').select('numero_factura, commodity_id, contrato_id, monto_usd, fecha_vencimiento').eq('status', 'aprobada').eq('status_pago', 'pendiente'),
         supabase.from('transaccion_derivado').select('id, tipo, fecha_valor, posicion, cantidad, strike, strike_2, resultado_realizado_usd, monto_usd, created_at, cobertura(codigo, tipo_instrumento, commodity_id)').order('created_at', { ascending: false }).limit(6),
         supabase.from('valoracion_mtm').select('cobertura_id, fecha_valoracion, en_rango').order('fecha_valoracion', { ascending: false }).limit(500),
         ...(puedeEscribir(ctx.rol) ? ['cobertura', 'precio_mercado', 'factura', 'novedad'].map(t =>
-          supabase.from(t).select('id', { count: 'exact', head: true }).eq('status', 'pendiente').neq('created_by', ctx.user.id)) : []),
+          supabase.from(t).select('id', { count: 'exact', head: true }).eq('status', 'pendiente').or(`created_by.is.null,created_by.neq.${ctx.user.id}`)) : []),
       ]);
       if (rCom.error || rPre.error || rPos.error) {
         const e = rCom.error || rPre.error || rPos.error;
@@ -275,16 +281,24 @@
         const v = usdFisico(c, multiplicar(k.cantidad_total, c.factor_comercial_a_fisica));
         if (v) add(expo, c.id, v);
       }
-      if (fx) for (const f of (rFac.data ?? [])) add(expo, fx.id, f.monto_usd);
+      // Dólar: todo lo que se va a pagar en USD. Los contratos ya cuentan; las facturas
+      // ligadas a un contrato son parte de ese contrato y no se suman dos veces.
+      if (fx) {
+        for (const [cid, v] of [...expo]) if (com.get(cid)?.tipo !== 'divisa') add(expo, fx.id, v);
+        for (const f of (rFac.data ?? [])) if (!f.contrato_id) add(expo, fx.id, f.monto_usd);
+      }
       for (const { p, c } of filas) {
         if (!c) continue;
         const v = usdFisico(c, { n: dec(p.cantidad_vigente).n * dec(p.ratio_cobertura_pct).n, s: dec(p.cantidad_vigente).s + dec(p.ratio_cobertura_pct).s + 2 });
         if (v) add(cub, c.id, v);
       }
-      const totExpo = [...expo.values()].reduce(sumar, CERO);
-      const totCub = [...cub.values()].reduce(sumar, CERO);
       const pct = (a, b) => comparar(b, 0) > 0 ? Number(texto(dividir(multiplicar(a, 100), b, 1))) : null;
-      const pctTotal = pct(totCub, totExpo);
+      const suma = (m, divisa) => [...m].filter(([cid]) => (com.get(cid)?.tipo === 'divisa') === divisa).reduce((a, [, v]) => sumar(a, v), CERO);
+      const expoPrecio = suma(expo, false), cubPrecio = suma(cub, false);
+      const expoDolar = suma(expo, true), cubDolar = suma(cub, true);
+      const pctPrecio = pct(cubPrecio, expoPrecio), pctDolar = pct(cubDolar, expoDolar);
+      // Medidor: promedio ponderado de los dos riesgos (precio y tipo de cambio)
+      const pctTotal = pct(sumar(cubPrecio, cubDolar), sumar(expoPrecio, expoDolar));
 
       // ---------- Fuera de banda (última valoración guardada de cada cobertura) ----------
       let fueraBanda = null;
@@ -298,7 +312,9 @@
       const signo = claseSigno(texto(totUSD));
       monto.className = 'hero-monto ' + signo;
       const usdTxt = fmtUSD(texto(totUSD), 2);
-      monto.innerHTML = `${usdTxt.startsWith('-') ? '−' : (signo === 'positivo' ? '+' : '')}<span class="moneda">$</span>${esc(usdTxt.replace(/^-?\$/, ''))}`;
+      monto.innerHTML = `${usdTxt.startsWith('-') ? '−' : (signo === 'positivo' ? '+' : '')}<span class="moneda">$</span><span id="hero-cifra"></span>`;
+      const absUSD = Math.abs(Number(texto(totUSD)));
+      animarNumero(document.getElementById('hero-cifra'), absUSD, v => fmtNum(v.toFixed(2), 2), usdTxt.replace(/^-?\$/, ''), 1400);
       monto.setAttribute('aria-label', `MTM del día: ${usdTxt} dólares`);
       document.getElementById('hero-sub').innerHTML =
         `<strong>${esc(fmtCOP(texto(totCOP)))}</strong> COP · ${filas.length} posiciones vigentes`
@@ -306,9 +322,10 @@
         + `<br>Valor intrínseco, sin valor tiempo`
         + (preliminar ? `<span class="marca-prelim" title="Algún precio o la TRM no es de hoy: se usó el último aprobado">Preliminar</span>` : '')
         + (sinValorar ? ` · <span style="color:#FFD27A">${sinValorar} sin valorar</span>` : '');
-      document.getElementById('k-expo').textContent = fmtUSD(texto(totExpo));
-      document.getElementById('k-cub').textContent = pctTotal === null ? '—' : fmtNum(pctTotal, 1) + ' %';
-      document.getElementById('k-banda').textContent = fueraBanda === null ? 'Sin valoraciones' : String(fueraBanda);
+      animarNumero(document.getElementById('k-expo'), Number(texto(expoDolar)), v => fmtUSD(v.toFixed(0)), fmtUSD(texto(expoDolar)));
+      animarNumero(document.getElementById('k-cub'), pctPrecio ?? 0, v => fmtNum(v.toFixed(1), 1) + ' %', pctPrecio === null ? '—' : fmtNum(pctPrecio, 1) + ' %');
+      animarNumero(document.getElementById('k-cubd'), pctDolar ?? 0, v => fmtNum(v.toFixed(1), 1) + ' %', pctDolar === null ? '—' : fmtNum(pctDolar, 1) + ' %');
+      animarNumero(document.getElementById('k-banda'), fueraBanda ?? 0, v => String(Math.round(v)), fueraBanda === null ? 'Sin valoraciones' : String(fueraBanda), 700);
 
       // ---------- Precios ----------
       const fechaMax = rPre.data[0]?.fecha;
@@ -319,7 +336,7 @@
         if (!ult) return `<div class="precio-fila">${ficha(c.codigo)}<div><div class="precio-nombre">${esc(c.nombre)}</div><div class="precio-unidad">${esc(c.unidad_cotizacion)}</div></div><div></div><div class="precio-valor muted">Sin precio</div></div>`;
         const vari = ant ? Number(texto(dividir(multiplicar(sumar(ult.precio_spot, multiplicar(ant.precio_spot, -1)), 100), ant.precio_spot, 2))) : null;
         const valor = c.tipo === 'divisa' ? fmtCOP(ult.precio_spot, 2) : fmtNum(ult.precio_spot, c.decimales_cotizacion);
-        return `<div class="precio-fila">${ficha(c.codigo)}
+        return `<div class="precio-fila fila-aparecer" style="--i:${rCom.data.indexOf(c)}">${ficha(c.codigo)}
           <div><div class="precio-nombre">${esc(c.nombre)}</div><div class="precio-unidad">${esc(c.unidad_cotizacion)} · ${fmtFecha(ult.fecha)}</div></div>
           ${sparkline(serie.map(s => Number(s.precio_spot)), vari)}
           <div><div class="precio-valor">${esc(valor)}</div>
@@ -337,13 +354,22 @@
         return `<div class="barra-fila">
           <div class="barra-cab"><strong>${esc(c.nombre)}</strong><span class="num">${p === null ? 'sin exposición registrada' : fmtNum(p, 1) + ' % cubierto'}</span></div>
           <div class="barra-pista" role="img" aria-label="${esc(c.nombre)}: ${p === null ? 'cubierto sin exposición registrada' : fmtNum(p, 1) + ' por ciento cubierto'}">
-            <div class="barra-lleno" style="width:${ancho}%;background:${color}"></div></div>
+            <div class="barra-lleno" data-ancho="${ancho}" style="background:${color}"></div></div>
           <div class="barra-pie"><span>Cubierto ${esc(fmtUSD(texto(k)))}</span><span>Exposición ${esc(fmtUSD(texto(e)))}</span></div>
         </div>`;
       }).join('') : '<p class="vacio">Sin contratos activos ni facturas por pagar.</p>';
 
+      luego(() => document.querySelectorAll('.barra-lleno').forEach((b, i) => {
+        b.style.transitionDelay = (i * 90) + 'ms';
+        b.style.width = b.dataset.ancho + '%';
+      }));
+
       // ---------- Medidor ----------
       document.getElementById('medidor').innerHTML = medidor(pctTotal);
+      if (pctTotal !== null) {
+        luego(() => { const a = document.querySelector('.medidor .aguja'); if (a) a.style.transform = `rotate(${Math.min(Math.max(pctTotal, 0), 120) / 120 * 180}deg)`; });
+        animarNumero(document.getElementById('medidor-cifra'), pctTotal, v => fmtNum(v.toFixed(1), 1) + ' %', fmtNum(pctTotal, 1) + ' %', 1300);
+      }
 
       // ---------- Transacciones ----------
       if (rTx.error) errorEn('trans-lista', rTx.error);
@@ -361,7 +387,7 @@
               const strike = t.strike ? ` @ ${fmtNum(t.strike, c?.decimales_cotizacion ?? 2)}${t.strike_2 ? ' / ' + fmtNum(t.strike_2, c?.decimales_cotizacion ?? 2) : ''}` : '';
               const valor = mtmPorTx.get(t.id) ?? t.resultado_realizado_usd ?? t.monto_usd;
               const rot = mtmPorTx.has(t.id) ? 'MTM hoy' : t.resultado_realizado_usd != null ? 'Realizado' : t.monto_usd != null ? 'Monto' : '';
-              return `<div class="trans">${ficha(c?.codigo)}
+              return `<div class="trans fila-aparecer" style="--i:${rTx.data.indexOf(t)}">${ficha(c?.codigo)}
                 <div style="min-width:0"><div class="trans-titulo">${esc(TIPO_TX[t.tipo] ?? t.tipo)} · ${esc(t.cobertura?.codigo ?? '')}</div>
                   <div class="trans-sub">${esc(INSTR[t.cobertura?.tipo_instrumento] ?? '')} ${esc(t.posicion)} · ${cant}${strike}</div></div>
                 <div class="trans-monto ${valor != null ? claseSigno(String(valor)) : ''}">${valor != null ? esc(fmtUSD(String(valor), 2)) : '—'}<small>${rot}</small></div>
@@ -389,14 +415,15 @@
       if (sinValorar) alertas.push({ sev: 'alta', icono: 'ti-alert-triangle', titulo: `${sinValorar} posiciones sin valorar`,
         detalle: filas.filter(f => f.err).map(f => `${f.p.codigo}: ${f.err}`).join(' · '), orden: -2 });
       const nombresPend = ['coberturas', 'precios', 'facturas', 'novedades'];
+      const nombresUno = ['cobertura', 'precio', 'factura', 'novedad'];
       rPend.forEach((r, i) => { if (!r.error && r.count > 0) alertas.push({ sev: 'info', icono: 'ti-checklist',
-        titulo: `${r.count} ${nombresPend[i]} por aprobar`, detalle: 'Capturadas por otros usuarios: puedes aprobarlas o rechazarlas.', orden: 100 + i }); });
+        titulo: `${r.count} ${r.count === 1 ? nombresUno[i] : nombresPend[i]} por aprobar`, detalle: 'Capturadas por otros usuarios: puedes aprobarlas o rechazarlas.', orden: 100 + i }); });
       alertas.sort((a, b) => ({ alta: 0, media: 1, info: 2 }[a.sev] - { alta: 0, media: 1, info: 2 }[b.sev]) || a.orden - b.orden);
       const urgentes = alertas.filter(a => a.sev !== 'info').length;
       marcarAlertas(urgentes);
       document.getElementById('alertas-total').textContent = alertas.length ? `${alertas.length} activas` : 'Sin alertas';
-      document.getElementById('alertas').innerHTML = alertas.length ? alertas.map(a => `
-        <div class="alerta sev-${a.sev}">
+      document.getElementById('alertas').innerHTML = alertas.length ? alertas.map((a, i) => `
+        <div class="alerta sev-${a.sev} fila-aparecer" style="--i:${i}">
           <span class="alerta-icono"><i class="ti ${a.icono}" aria-hidden="true"></i></span>
           <div class="alerta-texto"><strong>${esc(a.titulo)}</strong><span>${esc(a.detalle)}</span></div>
           <span class="etiqueta ${a.sev === 'alta' ? 'etiqueta-rechazada' : a.sev === 'media' ? 'etiqueta-pendiente' : ''}">${a.sev === 'alta' ? 'Urgente' : a.sev === 'media' ? 'Atención' : 'Para ti'}</span>
@@ -410,10 +437,10 @@
       const pintarTabla = () => {
         const sel = filtro.value;
         const vis = filas.filter(f => !sel || f.p.tipo_instrumento === sel);
-        document.getElementById('pos-filas').innerHTML = vis.length ? vis.map(({ p, c, pr, v, err }) => {
+        document.getElementById('pos-filas').innerHTML = vis.length ? vis.map(({ p, c, pr, v, err }, i) => {
           const d = diasHasta(p.fecha_vencimiento);
           const dec_ = c?.decimales_cotizacion ?? 2;
-          return `<tr>
+          return `<tr class="fila-aparecer" style="--i:${i}">
             <td><strong>${esc(p.codigo)}</strong></td>
             <td><span style="display:inline-flex;align-items:center;gap:8px">${ficha(c?.codigo)}${esc(c?.nombre ?? '—')}</span></td>
             <td>${esc(INSTR[p.tipo_instrumento] ?? p.tipo_instrumento)}</td>
@@ -431,13 +458,34 @@
       pintarTabla();
     }
 
+    const reducir = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Cuenta desde 0 hasta el valor; al final deja el texto exacto (no el redondeo del float)
+    function animarNumero(el, hasta, formato, final, ms = 1100) {
+      if (!el) return;
+      if (reducir || !Number.isFinite(hasta) || hasta === 0) { el.textContent = final; return; }
+      const t0 = performance.now();
+      let listo = false;
+      const paso = (t) => {
+        if (listo) return;
+        const k = Math.min((t - t0) / ms, 1);
+        const e = 1 - Math.pow(1 - k, 3);
+        el.textContent = k < 1 ? formato(hasta * e) : final;
+        if (k < 1) requestAnimationFrame(paso); else listo = true;
+      };
+      requestAnimationFrame(paso);
+      // En una pestaña de fondo el navegador pausa la animación: el valor final llega igual
+      setTimeout(() => { listo = true; el.textContent = final; }, ms + 250);
+    }
+    // Ejecuta después de que el navegador pintó el estado inicial (para que la transición arranque)
+    const luego = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
     function sparkline(valores, vari) {
       if (valores.length < 2) return '<svg class="spark" aria-hidden="true"></svg>';
       const min = Math.min(...valores), max = Math.max(...valores), r = max - min || 1;
       const pts = valores.map((v, i) => `${(i / (valores.length - 1) * 92 + 2).toFixed(1)},${(26 - (v - min) / r * 22).toFixed(1)}`).join(' ');
       const color = vari === null ? 'var(--c-suave)' : vari >= 0 ? 'var(--c-pos)' : 'var(--c-neg)';
       const [ux, uy] = pts.split(' ').at(-1).split(',');
-      return `<svg class="spark" viewBox="0 0 96 30" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${ux}" cy="${uy}" r="2.6" fill="${color}"/></svg>`;
+      return `<svg class="spark" viewBox="0 0 96 30" aria-hidden="true"><polyline pathLength="100" points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${ux}" cy="${uy}" r="2.6" fill="${color}"/></svg>`;
     }
 
     // Semicírculo de 0 a 120 %: rojo < 50, ámbar 50–80, teal 80–100, azul > 100 (sobrecubierto)
@@ -447,15 +495,15 @@
       const pt = (v, rr) => [cx + rr * Math.cos(ang(v)), cy - rr * Math.sin(ang(v))];
       const arco = (a, b, color) => {
         const [x1, y1] = pt(a, R), [x2, y2] = pt(b, R);
-        return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${color}" stroke-width="${grosor}" fill="none"/>`;
+        return `<path class="tramo" pathLength="100" style="animation-delay:${Math.round(a * 6)}ms" d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${color}" stroke-width="${grosor}" fill="none"/>`;
       };
       const gap = 1.2;
       const tramos = [[0, 50, 'var(--c-neg)'], [50, 80, 'var(--amber)'], [80, 100, 'var(--teal)'], [100, 120, 'var(--c-acento)']]
         .map(([a, b, c], i) => arco(a + (i ? gap : 0), b - (i < 3 ? gap : 0), c)).join('');
       let aguja = '';
       if (p !== null) {
-        const [ax, ay] = pt(p, R - grosor / 2 - 8);
-        aguja = `<line x1="${cx}" y1="${cy}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--c-titulo)" stroke-width="5" stroke-linecap="round"/>
+        // La aguja nace apuntando a 0 % y gira hasta el valor (ver luego() arriba)
+        aguja = `<g class="aguja"><line x1="${cx}" y1="${cy}" x2="${cx - (R - grosor / 2 - 8)}" y2="${cy}" stroke="var(--c-titulo)" stroke-width="5" stroke-linecap="round"/></g>
                  <circle cx="${cx}" cy="${cy}" r="9" fill="var(--c-titulo)"/>`;
       }
       const etiqueta = p === null ? 'Sin exposición' : fmtNum(p, 1) + ' %';
@@ -464,7 +512,7 @@
       return `<svg viewBox="0 0 300 190" role="img" aria-label="${esc(lectura)}">
         <path d="M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy}" stroke="var(--c-barra-pista)" stroke-width="${grosor + 6}" fill="none"/>
         ${tramos}${aguja}
-        <text x="${cx}" y="${cy + 42}" text-anchor="middle" class="medidor-centro">${esc(etiqueta)}</text>
+        <text x="${cx}" y="${cy + 42}" text-anchor="middle" class="medidor-centro" id="medidor-cifra">${p === null ? esc(etiqueta) : '0.0 %'}</text>
       </svg>`;
     }
 

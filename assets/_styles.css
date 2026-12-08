@@ -329,3 +329,66 @@ body.cargando .app, body.cargando > main { visibility: hidden; }
   .marco { border: none; border-radius: 0; }
   .tarjeta, .tabla-wrap { box-shadow: none; break-inside: avoid; }
 }
+
+/* ============================================================
+   Movimiento: transiciones suaves y discretas
+   Todo se apaga con prefers-reduced-motion (al final).
+   ============================================================ */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --ease-suave: cubic-bezier(.4, 0, .2, 1); }
+
+@keyframes hd-subir { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes hd-aparecer { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hd-desplegar { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes hd-brillo { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes hd-trazar { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes hd-latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+
+/* Entrada de la app y de las tarjetas (escalonada con --i) */
+.app { animation: hd-aparecer .35s var(--ease-suave) both; }
+.aparecer { animation: hd-subir .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.fila-aparecer { animation: hd-subir .35s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms); }
+
+/* Esqueletos de carga */
+.esqueleto {
+  display: inline-block; height: 1em; min-width: 40px; vertical-align: middle; border-radius: 7px;
+  background: linear-gradient(90deg, var(--c-tarjeta-2) 0%, var(--c-borde) 50%, var(--c-tarjeta-2) 100%);
+  background-size: 200% 100%; animation: hd-brillo 1.4s ease-in-out infinite;
+}
+#c-hero .esqueleto { background: linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.2), rgba(255,255,255,.08)); background-size: 200% 100%; }
+.esqueleto-bloque { display: block; height: 14px; margin: 10px 0; }
+.esqueleto-bloque.alto { height: 38px; border-radius: 12px; }
+
+/* Tarjetas, filas y controles */
+.tarjeta { transition: transform .3s var(--ease), box-shadow .3s var(--ease), background-color .35s, border-color .35s; }
+.tarjeta.elevable:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(10,35,66,.06), 0 16px 34px rgba(10,35,66,.12); }
+[data-tema="oscuro"] .tarjeta.elevable:hover { box-shadow: 0 16px 40px rgba(0,0,0,.5); border-color: #2E3B4C; }
+.pildoras a, .pildoras button, .menu-flotante a, .menu-flotante button, .panel-movil a,
+.btn, .btn-redondo, .avatar, .chip-trm, .tabla tbody tr {
+  transition: background-color .2s var(--ease-suave), color .2s var(--ease-suave), border-color .2s var(--ease-suave), transform .2s var(--ease), box-shadow .2s var(--ease);
+}
+.btn-redondo:hover, .avatar:hover { transform: translateY(-1px); }
+.btn-redondo:active, .avatar:active, .btn:active { transform: scale(.96); }
+.btn-redondo i { transition: transform .45s var(--ease); }
+#btn-tema:hover i { transform: rotate(-25deg); }
+.menu-flotante:not([hidden]) { animation: hd-desplegar .18s var(--ease) both; transform-origin: top right; }
+.app.menu-abierto .panel-movil { animation: hd-desplegar .22s var(--ease) both; }
+.punto:not([hidden]) { animation: hd-latido 1.6s var(--ease-suave) 1s 2; }
+
+/* Cambio de tema: transición de colores solo durante el cambio */
+html.cambiando-tema *, html.cambiando-tema *::before, html.cambiando-tema *::after {
+  transition: background-color .4s var(--ease-suave), color .4s var(--ease-suave), border-color .4s var(--ease-suave),
+              fill .4s var(--ease-suave), stroke .4s var(--ease-suave), box-shadow .4s var(--ease-suave) !important;
+}
+
+/* Login */
+.login-caja { animation: hd-subir .6s var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}
+
+/* Píldoras: la fase de las pantallas pendientes va en el tooltip, no ocupa espacio */
+.pildoras > li > .pildora-inactiva small { display: none; }
