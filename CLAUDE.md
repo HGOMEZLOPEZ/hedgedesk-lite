@@ -198,5 +198,6 @@ Desde la consola del navegador con la anon key, sin sesión y luego con cada rol
 - Migraciones `001_hedge_base` a `008_hedge_seed` reescritas para `hedge`, con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `00e`, `01`–`08`. Las versiones para `public` se retiraron sin haberse ejecutado.
 - 07/12/2026 · Hermann corrió el prevuelo `00e` (18/18 ok) y las migraciones 001 a 008 en Supabase, sin errores. Checks pasados: 01 (RLS en las 10 tablas), 02 (ninguna política abierta), 03 (anon sin nada), 04 (todas con search_path), 05 (9 casos del motor cuadran) y 06 (conteos y MTM del seed exactos).
 - `hedge` agregado en Exposed schemas (junto a `public`, `graphql_public`, `ppto`, `core`). Check 07 pasado: con la publishable key y sin sesión, las 11 lecturas, el INSERT y el RPC dan `401 permission denied for schema hedge`.
-- Pendiente de Fase 0: crear usuarios operador y consultor en Auth, `seed_usuarios.sql` y check 08.
-- Frontend: sin iniciar. Fase 1 arranca cuando los checks pasen.
+- Usuarios de prueba creados en Auth: `hermanng+operador@…` (operador) y `hermanng+consultor@…` (consultor); Hermann es admin por ser administrador general. Check 08 pasado: los 3 activos en Santa Anita Nápoles.
+- **Fase 0 cerrada el 07/12/2026.** Siguiente: plan de Fase 1, pendiente de aprobación.
+- Frontend: sin iniciar.
