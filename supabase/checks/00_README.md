@@ -8,6 +8,7 @@ Todo se corre en el SQL Editor de Supabase, salvo el check 07, que se corre desd
 
 | Paso | Archivo | Qué hace |
 |---|---|---|
+| 0 | `checks/00e_prevuelo_hedge.sql` | Solo lectura: confirma que `core` sigue igual y que `hedge` y su bucket no existen aún |
 | 1 | `migrations/001_hedge_base.sql` | Crea el esquema `hedge`, la configuración y los helpers |
 | 2 | `migrations/002_hedge_maestros.sql` | Commodities y contrapartes |
 | 3 | `migrations/003_hedge_operacion.sql` | Contratos, facturas, precios y coberturas |
@@ -30,6 +31,7 @@ Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para 
 | `00b_objetos_ajenos.sql` | Histórico | Ya corrido: triggers de `core` sobre `auth.users` |
 | `00c_esquemas_core_ppto.sql` | Histórico | Ya corrido: estructura de `core` y `ppto` |
 | `00d_core_detalle.sql` | Histórico | Ya corrido: apps, empresa y funciones de `core` |
+| `00e_prevuelo_hedge.sql` | Antes del paso 1 | `ok` en true en las 18 filas |
 | `01_rls_activo.sql` | Después del paso 6 | 10 tablas, todas con RLS |
 | `02_politicas.sql` | Después del paso 7 | Ninguna política abierta; comandos por tabla según el archivo |
 | `03_grants.sql` | Después del paso 6 | anon sin nada; authenticated según la matriz del archivo |
