@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ingresar · HedgeDesk Lite</title>
+  <script src="assets/_tema.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
@@ -14,6 +15,7 @@
   </script>
 </head>
 <body>
+  <button type="button" class="btn-redondo login-tema" id="btn-tema" aria-label="Cambiar tema"><i class="ti ti-moon" aria-hidden="true"></i></button>
   <main class="login-fondo">
     <div class="login-caja">
       <div class="login-marca">
@@ -75,6 +77,15 @@
     import { supabase, leerAcceso, MENSAJE_ACCESO, rutaApp, esc, mensajeError } from './assets/_supabase.js';
 
     const $ = (id) => document.getElementById(id);
+
+    // Tema claro / oscuro
+    const pintarTema = () => {
+      const oscuro = document.documentElement.dataset.tema === 'oscuro';
+      $('btn-tema').innerHTML = `<i class="ti ${oscuro ? 'ti-sun' : 'ti-moon'}" aria-hidden="true"></i>`;
+      $('btn-tema').setAttribute('aria-label', oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+    };
+    pintarTema();
+    $('btn-tema').addEventListener('click', () => { window.hdCambiarTema(); pintarTema(); });
     const formularios = { login: $('form-login'), recuperar: $('form-recuperar'), clave: $('form-clave') };
 
     function mostrar(cual) {

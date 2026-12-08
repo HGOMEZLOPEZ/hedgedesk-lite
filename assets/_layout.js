@@ -1,10 +1,11 @@
 // ============================================================
-// HedgeDesk Lite · Sidebar y encabezado compartidos
+// HedgeDesk Lite · Barra superior compartida (logo, píldoras, TRM, tema, usuario)
 // Uso en cada pantalla:
+//   <script src="assets/_tema.js"></script> en <head>
+//   <body class="cargando"><main id="contenido" class="contenido">…</main>
 //   import { iniciarPagina } from './assets/_layout.js';
 //   const ctx = await iniciarPagina({ pagina: 'dashboard', titulo: 'Dashboard' });
 //   if (!ctx) return;   // sin sesión o sin acceso: ya se redirigió
-// La página trae <main id="contenido" class="contenido"> y el body con class="cargando".
 // ============================================================
 import {
   supabase, leerAcceso, cerrarSesion, rutaApp, ROLES, puedeEscribir,
@@ -12,21 +13,22 @@ import {
 } from './_supabase.js';
 
 // lista: true cuando la pantalla ya existe; si no, aparece atenuada con su fase.
+// principal: va en las píldoras; el resto va en "Más".
 const MENU = [
-  { id: 'dashboard',  texto: 'Dashboard',   icono: 'ti-layout-dashboard', archivo: 'dashboard.html',  lista: true },
-  { id: 'precios',    texto: 'Precios',     icono: 'ti-chart-line',       archivo: 'precios.html',    fase: 2, pendientes: 'precio_mercado' },
-  { id: 'coberturas', texto: 'Coberturas',  icono: 'ti-shield-check',     archivo: 'coberturas.html', fase: 3, pendientes: 'cobertura' },
-  { id: 'mtm',        texto: 'MTM',         icono: 'ti-calculator',       archivo: 'mtm.html',        fase: 4 },
-  { id: 'facturas',   texto: 'Facturas',    icono: 'ti-file-invoice',     archivo: 'facturas.html',   fase: 5, pendientes: 'factura' },
-  { id: 'novedades',  texto: 'Novedades',   icono: 'ti-git-pull-request', archivo: 'novedades.html',  fase: 5, pendientes: 'novedad' },
-  { id: 'alertas',    texto: 'Alertas',     icono: 'ti-bell',             archivo: 'alertas.html',    fase: 6 },
-  { id: 'informes',   texto: 'Informes',    icono: 'ti-printer',          archivo: 'informes.html',   fase: 7 },
-  { id: 'maestros',   texto: 'Maestros',    icono: 'ti-database',         archivo: 'maestros.html',   fase: 2 },
-  { id: 'usuarios',   texto: 'Usuarios',    icono: 'ti-users',            archivo: 'usuarios.html',   fase: 7, soloSuperadmin: true },
+  { id: 'dashboard',  texto: 'Dashboard',  icono: 'ti-layout-dashboard', archivo: 'dashboard.html',  lista: true, principal: true },
+  { id: 'precios',    texto: 'Precios',    icono: 'ti-chart-line',       archivo: 'precios.html',    fase: 2, principal: true, pendientes: 'precio_mercado' },
+  { id: 'coberturas', texto: 'Coberturas', icono: 'ti-shield-check',     archivo: 'coberturas.html', fase: 3, principal: true, pendientes: 'cobertura' },
+  { id: 'mtm',        texto: 'MTM',        icono: 'ti-calculator',       archivo: 'mtm.html',        fase: 4, principal: true },
+  { id: 'facturas',   texto: 'Facturas',   icono: 'ti-file-invoice',     archivo: 'facturas.html',   fase: 5, principal: true, pendientes: 'factura' },
+  { id: 'novedades',  texto: 'Novedades',  icono: 'ti-git-pull-request', archivo: 'novedades.html',  fase: 5, principal: true, pendientes: 'novedad' },
+  { id: 'alertas',    texto: 'Alertas',    icono: 'ti-bell',             archivo: 'alertas.html',    fase: 6 },
+  { id: 'informes',   texto: 'Informes',   icono: 'ti-printer',          archivo: 'informes.html',   fase: 7 },
+  { id: 'maestros',   texto: 'Maestros',   icono: 'ti-database',         archivo: 'maestros.html',   fase: 2 },
+  { id: 'usuarios',   texto: 'Usuarios',   icono: 'ti-users',            archivo: 'usuarios.html',   fase: 7, soloSuperadmin: true },
 ];
 
 /**
- * Verifica sesión y acceso, pinta el layout y devuelve el contexto.
+ * Verifica sesión y acceso, pinta la barra superior y devuelve el contexto.
  * @param {{pagina: string, titulo: string, roles?: string[]}} opciones
  *        roles: si se da, solo esos roles ven el contenido (la BD igual lo impone).
  */
@@ -63,83 +65,148 @@ export async function iniciarPagina({ pagina, titulo, roles = null }) {
   cargarTRM(ctx);
   if (puedeEscribir(ctx.rol)) cargarPendientes(ctx);
 
-  // Si la sesión se cierra en otra pestaña, volver al login
   supabase.auth.onAuthStateChange((evento) => {
     if (evento === 'SIGNED_OUT') location.replace(rutaApp('index.html'));
   });
   return ctx;
 }
 
+/** Número en la campana de alertas (lo calcula cada pantalla que las conoce). */
+export function marcarAlertas(n) {
+  const p = document.getElementById('alertas-punto');
+  if (!p) return;
+  p.textContent = n;
+  p.hidden = !(n > 0);
+  document.getElementById('btn-alertas')?.setAttribute('aria-label', n > 0 ? `Alertas: ${n} activas` : 'Alertas: ninguna activa');
+}
+
+function itemMenu(m, pagina, clase = '') {
+  if (!m.lista) {
+    return `<li><span class="pildora-inactiva ${clase}" title="Disponible en la fase ${m.fase}">
+      <i class="ti ${m.icono}" aria-hidden="true"></i>${m.texto}<small>Fase ${m.fase}</small></span></li>`;
+  }
+  const actual = m.id === pagina ? ' aria-current="page"' : '';
+  const badge = m.pendientes ? `<span class="badge" data-pendientes="${m.pendientes}" hidden></span>` : '';
+  return `<li><a href="${rutaApp(m.archivo)}"${actual}><i class="ti ${m.icono}" aria-hidden="true"></i>${m.texto}${badge}</a></li>`;
+}
+
+function iniciales(texto) {
+  const partes = String(texto).replace(/@.*/, '').split(/[\s._+-]+/).filter(Boolean);
+  return ((partes[0]?.[0] ?? '?') + (partes[1]?.[0] ?? '')).toUpperCase();
+}
+
 function pintarLayout(ctx, pagina, titulo) {
   const main = document.getElementById('contenido');
   const nombre = ctx.perfil?.nombre || ctx.user.email;
-  const rolTexto = ROLES[ctx.rol] ?? ctx.rol;
-  const extraRol = ctx.esSuperadmin ? ' · administrador general' : '';
-
-  const items = MENU
-    .filter(m => !m.soloSuperadmin || ctx.esSuperadmin)
-    .map(m => {
-      if (!m.lista) {
-        return `<li><span class="menu-inactivo" title="Disponible en la fase ${m.fase}">
-          <i class="ti ${m.icono}" aria-hidden="true"></i>${m.texto}<small>Fase ${m.fase}</small></span></li>`;
-      }
-      const actual = m.id === pagina ? ' aria-current="page"' : '';
-      const badge = m.pendientes ? `<span class="badge" data-pendientes="${m.pendientes}" hidden></span>` : '';
-      return `<li><a href="${rutaApp(m.archivo)}"${actual}>
-        <i class="ti ${m.icono}" aria-hidden="true"></i>${m.texto}${badge}</a></li>`;
-    }).join('');
+  const rolTexto = (ROLES[ctx.rol] ?? ctx.rol) + (ctx.esSuperadmin ? ' · administrador general' : '');
+  const visibles = MENU.filter(m => !m.soloSuperadmin || ctx.esSuperadmin);
+  // Píldoras: solo las pantallas principales. En pantallas angostas, todo va al panel.
+  const pildoras = visibles.filter(m => m.principal).map(m => itemMenu(m, pagina)).join('');
+  const resto = visibles.filter(m => !m.principal).map(m => itemMenu(m, pagina)).join('');
+  const todas = visibles.map(m => itemMenu(m, pagina)).join('');
 
   const app = document.createElement('div');
   app.className = 'app';
   app.innerHTML = `
-    <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
-      <a class="sidebar-logo" href="${rutaApp('dashboard.html')}">
-        <i class="ti ti-shield-half" aria-hidden="true"></i>
-        <div><strong>HedgeDesk</strong><span>${esc(ctx.empresa?.nombre ?? 'Lite')}</span></div>
-      </a>
-      <nav><ul class="menu">${items}</ul></nav>
-      <div class="sidebar-trm" aria-live="polite">
-        <div class="kpi-titulo">TRM del día</div>
-        <div class="valor" id="trm-valor">…</div>
-        <div class="fecha" id="trm-fecha"></div>
-      </div>
-      <div class="sidebar-usuario">
-        <div class="nombre">${esc(nombre)}</div>
-        <div class="rol">${esc(rolTexto + extraRol)}</div>
-        <button type="button" class="btn" id="btn-salir"><i class="ti ti-logout" aria-hidden="true"></i>Salir</button>
-      </div>
-    </aside>
-    <div class="principal">
+    <div class="marco">
       <header class="topbar">
         <div style="display:flex;align-items:center;gap:10px">
-          <button type="button" class="btn-menu" id="btn-menu" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir menú">
+          <button type="button" class="btn-redondo btn-menu" id="btn-menu" aria-controls="panel-movil" aria-expanded="false" aria-label="Abrir menú">
             <i class="ti ti-menu-2" aria-hidden="true"></i></button>
-          <h1>${esc(titulo)}</h1>
+          <a class="logo" href="${rutaApp('dashboard.html')}">
+            <i class="ti ti-shield-half" aria-hidden="true"></i>
+            <div><strong>HedgeDesk</strong><small>${esc(ctx.empresa?.nombre ?? 'Lite')}</small></div>
+          </a>
         </div>
-        <div class="fecha-hoy">Hoy ${fmtFecha(ctx.hoy)}</div>
+        <nav aria-label="Navegación principal" style="justify-self:center;display:flex">
+          <ul class="pildoras">
+            ${pildoras}
+            <li class="mas">
+              <button type="button" id="btn-mas" aria-haspopup="true" aria-expanded="false" aria-controls="menu-mas">
+                Más <i class="ti ti-chevron-down" aria-hidden="true"></i></button>
+              <ul class="menu-flotante" id="menu-mas" hidden>${resto}</ul>
+            </li>
+          </ul>
+        </nav>
+        <div class="acciones">
+          <div class="chip-trm" id="chip-trm" aria-live="polite">
+            <span class="etq" id="trm-fecha">TRM</span>
+            <span class="val" id="trm-valor">…</span>
+          </div>
+          <button type="button" class="btn-redondo" id="btn-tema" aria-label="Cambiar a tema oscuro">
+            <i class="ti ti-moon" aria-hidden="true"></i></button>
+          <a class="btn-redondo" id="btn-alertas" href="${rutaApp('dashboard.html')}#alertas" aria-label="Alertas">
+            <i class="ti ti-bell" aria-hidden="true"></i><span class="punto" id="alertas-punto" hidden></span></a>
+          <div class="mas">
+            <button type="button" class="avatar" id="btn-usuario" aria-haspopup="true" aria-expanded="false" aria-controls="menu-usuario"
+              aria-label="Menú de ${esc(nombre)}">${esc(iniciales(nombre))}</button>
+            <ul class="menu-flotante" id="menu-usuario" hidden>
+              <li class="info-usuario"><strong>${esc(nombre)}</strong><span>${esc(rolTexto)}</span></li>
+              <li class="info-usuario" style="padding-top:0"><span>${esc(ctx.user.email)}</span></li>
+              <li class="separador" role="separator"></li>
+              <li><button type="button" id="btn-salir"><i class="ti ti-logout" aria-hidden="true"></i>Salir</button></li>
+            </ul>
+          </div>
+        </div>
       </header>
+      <nav class="panel-movil" id="panel-movil" aria-label="Navegación"><ul>${todas}</ul></nav>
+      <div class="cabecera-pagina">
+        <h1>${esc(titulo)}</h1>
+        <div class="fecha-hoy">Hoy ${fmtFecha(ctx.hoy)} · ${esc(rolTexto)}</div>
+      </div>
     </div>`;
   main.replaceWith(app);
-  app.querySelector('.principal').appendChild(main);
+  app.querySelector('.marco').appendChild(main);
   document.title = `${titulo} · HedgeDesk Lite`;
 
-  app.querySelector('#btn-salir').addEventListener('click', cerrarSesion);
+  // Menús desplegables (Más, usuario): uno abierto a la vez, Escape y clic afuera cierran
+  const desplegables = [['btn-mas', 'menu-mas'], ['btn-usuario', 'menu-usuario']]
+    .map(([b, m]) => [app.querySelector('#' + b), app.querySelector('#' + m)]);
+  const cerrarTodos = (excepto) => desplegables.forEach(([b, m]) => {
+    if (m !== excepto) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+  });
+  desplegables.forEach(([b, m]) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cerrarTodos(m);
+    m.hidden = !m.hidden;
+    b.setAttribute('aria-expanded', String(!m.hidden));
+    if (!m.hidden) m.querySelector('a, button')?.focus();
+  }));
+  document.addEventListener('click', (e) => { if (!e.target.closest('.mas')) cerrarTodos(null); });
+
   const btnMenu = app.querySelector('#btn-menu');
   btnMenu.addEventListener('click', () => {
     const abierto = app.classList.toggle('menu-abierto');
     btnMenu.setAttribute('aria-expanded', String(abierto));
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && app.classList.contains('menu-abierto')) {
+    if (e.key !== 'Escape') return;
+    const abierto = desplegables.find(([, m]) => !m.hidden);
+    cerrarTodos(null);
+    if (abierto) abierto[0].focus();
+    if (app.classList.contains('menu-abierto')) {
       app.classList.remove('menu-abierto');
       btnMenu.setAttribute('aria-expanded', 'false');
       btnMenu.focus();
     }
   });
+
+  // Tema
+  const btnTema = app.querySelector('#btn-tema');
+  const pintarBotonTema = () => {
+    const oscuro = document.documentElement.dataset.tema === 'oscuro';
+    btnTema.innerHTML = `<i class="ti ${oscuro ? 'ti-sun' : 'ti-moon'}" aria-hidden="true"></i>`;
+    btnTema.setAttribute('aria-label', oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
+  };
+  pintarBotonTema();
+  btnTema.addEventListener('click', () => { window.hdCambiarTema?.(); pintarBotonTema(); });
+
+  app.querySelector('#btn-salir').addEventListener('click', cerrarSesion);
 }
 
 // TRM: precio_spot aprobado de USDCOP; si no hay de hoy, el último aprobado con su fecha
 async function cargarTRM(ctx) {
+  const chip = document.getElementById('chip-trm');
   const valor = document.getElementById('trm-valor');
   const fecha = document.getElementById('trm-fecha');
   const { data, error } = await supabase.from('precio_mercado')
@@ -148,19 +215,25 @@ async function cargarTRM(ctx) {
     .order('fecha', { ascending: false }).limit(1);
   if (error) {
     valor.textContent = '—';
-    fecha.textContent = 'No se pudo leer la TRM';
+    fecha.textContent = 'TRM no disponible';
     console.error('TRM:', error);
     return;
   }
   if (!data.length) {
     valor.textContent = '—';
     fecha.textContent = 'Sin TRM aprobada';
+    chip.classList.add('vieja');
     return;
   }
   const t = data[0];
   valor.textContent = fmtCOP(t.precio_spot, 2);
-  fecha.textContent = t.fecha === ctx.hoy ? 'Aprobada hoy' : `Última aprobada: ${fmtFecha(t.fecha)}`;
-  if (t.fecha !== ctx.hoy) fecha.style.color = 'var(--amber)';
+  if (t.fecha === ctx.hoy) {
+    fecha.textContent = 'TRM de hoy';
+  } else {
+    fecha.textContent = `TRM del ${fmtFecha(t.fecha)}`;
+    chip.classList.add('vieja');
+    chip.title = 'No hay TRM aprobada para hoy: se muestra la última aprobada.';
+  }
 }
 
 // Badges: pendientes que este usuario puede aprobar (creados por otros)

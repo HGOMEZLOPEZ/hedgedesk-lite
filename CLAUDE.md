@@ -42,7 +42,8 @@ hedgedesk-lite/
 ├── supabase/checks/          ← consultas de verificación de solo lectura
 ├── assets/_styles.css        ← variables de color y componentes base
 ├── assets/_supabase.js       ← cliente, sesión, guardias de rol, formateadores
-├── assets/_layout.js         ← sidebar + header compartidos (inyectados)
+├── assets/_layout.js         ← barra superior compartida (inyectada)
+├── assets/_tema.js           ← tema claro/oscuro (script clásico en <head>)
 ├── assets/_mtm.js            ← motor de valoración (funciones puras)
 ├── tests/mtm.test.html       ← pruebas del motor en el navegador
 ├── index.html                ← login
@@ -149,7 +150,8 @@ Casos de prueba obligatorios en `tests/mtm.test.html` (deben cuadrar exacto):
 --navy #0A2342  --blue #1464A0  --teal #0D9A8A  --amber #E8A020
 --red  #C0392B  --gray #F4F7FA  --text #1A1A1A  --muted #5F5E5A
 ```
-- Sidebar fijo (logo, menú con badges de pendientes/alertas, TRM del día, usuario + rol + salir). "Usuarios" solo para el administrador general (`core.es_superadmin()`), porque solo él asigna accesos.
+- Decisión de Hermann (07/12/2026): estilo de tarjetas redondeadas sobre un marco, con **menú superior en píldoras** en lugar de sidebar. Barra superior: logo, píldoras de las pantallas principales (badges de pendientes) + "Más" para el resto, chip de TRM del día, botón de tema, campana de alertas y avatar con usuario, rol y salir. Bajo 1180px las píldoras pasan a un panel con botón de menú. "Usuarios" solo para el administrador general (`core.es_superadmin()`), porque solo él asigna accesos.
+- Dos temas, claro y oscuro: sigue al sistema y se puede fijar con el botón (se guarda en `localStorage`). Siempre con la paleta de abajo; los colores por tema son tokens `--c-*` en `_styles.css`. Ningún color fijo en las pantallas: usa los tokens.
 - Dashboard: exposición total USD, % cubierto, P&L MTM del día, coberturas fuera de rango NIIF 9; tabla de posiciones con filtro por instrumento; exposición por commodity (barras CSS); alertas del día.
 - MTM verde si > 0, rojo si < 0. Días al vencimiento: rojo ≤ 15, ámbar ≤ 30.
 - Consultor: ninguna acción de escritura visible.
@@ -200,5 +202,5 @@ Desde la consola del navegador con la anon key, sin sesión y luego con cada rol
 - `hedge` agregado en Exposed schemas (junto a `public`, `graphql_public`, `ppto`, `core`). Check 07 pasado: con la publishable key y sin sesión, las 11 lecturas, el INSERT y el RPC dan `401 permission denied for schema hedge`.
 - Usuarios de prueba creados en Auth: `hermanng+operador@…` (operador) y `hermanng+consultor@…` (consultor); Hermann es admin por ser administrador general. Check 08 pasado: los 3 activos en Santa Anita Nápoles.
 - **Fase 0 cerrada el 07/12/2026.**
-- Fase 1 (aprobada el 07/12/2026) construida: `_config.js` (URL + publishable key), `_styles.css`, `_supabase.js`, `_layout.js`, `_mtm.js` (decimal exacto con BigInt, redondeo mitad lejos de cero como Postgres), `tests/mtm.test.html` (17 casos, 32 comprobaciones, todas cuadran), `index.html` (login, recuperar y definir contraseña) y `dashboard.html` provisional. Servidor local: `.claude/launch.json` → `http://127.0.0.1:5500`.
-- Verificado en el navegador: pruebas del motor en verde, sin sesión el dashboard vuelve al login, credenciales malas dan mensaje claro, consola limpia. **Pendiente para cerrar Fase 1:** Hermann entra con los 3 roles (él escribe las contraseñas) y agrega `http://127.0.0.1:5500/index.html` en Authentication → URL Configuration → Redirect URLs para probar la recuperación.
+- Fase 1 (aprobada el 07/12/2026) construida: `_config.js` (URL + publishable key), `_styles.css`, `_supabase.js`, `_layout.js`, `_mtm.js` (decimal exacto con BigInt, redondeo mitad lejos de cero como Postgres), `tests/mtm.test.html` (17 casos, 32 comprobaciones, todas cuadran), `index.html` (login, recuperar y definir contraseña) y `dashboard.html`. Servidor local: `.claude/launch.json` → `http://127.0.0.1:5500`.
+- Verificado en el navegador: pruebas del motor en verde, sin sesión el dashboard vuelve al login, credenciales malas dan mensaje claro, consola limpia. - Rediseño (07/12/2026, a pedido de Hermann): menú en píldoras, temas claro/oscuro y `dashboard.html` con datos reales adelantado de la fase 6 (MTM del día con `_mtm.js`, exposición y % cubierto estimados a precio spot, precios con variación, transacciones recientes del ledger, medidor de cobertura, alertas calculadas en el navegador y tabla de posiciones con filtro). En la fase 6 las alertas pasan a vistas SQL. **Pendiente para cerrar Fase 1:** Hermann entra con los 3 roles (él escribe las contraseñas) y agrega `http://127.0.0.1:5500/index.html` en Authentication → URL Configuration → Redirect URLs para probar la recuperación.

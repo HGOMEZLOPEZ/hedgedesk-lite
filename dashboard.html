@@ -4,83 +4,473 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard · HedgeDesk Lite</title>
+  <script src="assets/_tema.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
   <link rel="stylesheet" href="assets/_styles.css">
+  <style>
+    .tablero {
+      display: grid; gap: 18px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr);
+      grid-template-areas:
+        "hero    hero    trans"
+        "mercado mercado trans"
+        "alertas alertas medidor"
+        "pos     pos     pos";
+    }
+    #c-hero { grid-area: hero; } #c-trans { grid-area: trans; } #c-mercado { grid-area: mercado; }
+    #c-alertas { grid-area: alertas; } #c-medidor { grid-area: medidor; } #c-pos { grid-area: pos; }
+    @media (max-width: 1180px) {
+      .tablero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "hero hero" "mercado mercado" "trans medidor" "alertas alertas" "pos pos"; }
+    }
+    @media (max-width: 760px) {
+      .tablero { grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "hero" "mercado" "medidor" "trans" "alertas" "pos"; }
+    }
+
+    /* Hero */
+    #c-hero { background: var(--c-hero); color: var(--c-hero-texto); border: none; position: relative; overflow: hidden;
+      display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; align-items: center; padding: 28px 30px; }
+    #c-hero::after { content: ''; position: absolute; width: 380px; height: 380px; right: -120px; top: -160px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(13,154,138,.45), transparent 65%); pointer-events: none; }
+    #c-hero h2 { color: var(--c-hero-texto); font-weight: 500; font-size: 1.2rem; margin: 0 0 6px; }
+    .hero-monto { font-size: clamp(2.4rem, 4.6vw, 4.1rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .hero-monto .moneda { font-size: .45em; vertical-align: .55em; margin-right: 4px; font-weight: 500; }
+    .hero-monto.positivo { color: #7DE8D6; } .hero-monto.negativo { color: #FFA59A; }
+    .hero-sub { color: var(--c-hero-suave); font-size: .88rem; margin-top: 10px; }
+    .hero-sub strong { color: var(--c-hero-texto); font-weight: 600; }
+    .marca-prelim { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(232,160,32,.22); color: #FFD27A; font-size: .72rem; font-weight: 600; }
+    .hero-kpis { display: grid; gap: 10px; position: relative; z-index: 1; }
+    .hero-kpi { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 11px 15px;
+      display: flex; justify-content: space-between; align-items: baseline; gap: 10px; backdrop-filter: blur(4px); }
+    .hero-kpi span { color: var(--c-hero-suave); font-size: .82rem; }
+    .hero-kpi strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    @media (max-width: 760px) { #c-hero { grid-template-columns: 1fr; } }
+
+    .btn-esquina { width: 34px; height: 34px; font-size: 1rem; }
+
+    /* Mercado */
+    .mercado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+    @media (max-width: 760px) { .mercado { grid-template-columns: 1fr; } }
+    .subtitulo { font-size: .8rem; color: var(--c-suave); font-weight: 600; margin: 0 0 8px; }
+    .precio-fila { display: grid; grid-template-columns: 34px minmax(0, 1fr) 96px auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--c-borde); }
+    .precio-fila:last-child { border-bottom: none; }
+    .precio-nombre { font-weight: 600; font-size: .92rem; } .precio-unidad { font-size: .74rem; color: var(--c-suave); }
+    .precio-valor { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .precio-var { font-size: .76rem; text-align: right; }
+    .spark { width: 96px; height: 30px; display: block; }
+
+    .barra-fila { margin-bottom: 14px; }
+    .barra-cab { display: flex; justify-content: space-between; gap: 8px; font-size: .86rem; margin-bottom: 5px; }
+    .barra-cab strong { font-weight: 600; }
+    .barra-pista { height: 26px; border-radius: 9px; background: var(--c-barra-pista); position: relative; overflow: hidden; }
+    .barra-lleno { height: 100%; border-radius: 9px; transition: width .6s ease; }
+    .barra-pie { font-size: .74rem; color: var(--c-suave); margin-top: 3px; display: flex; justify-content: space-between; gap: 8px; }
+
+    .ficha { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: .68rem; font-weight: 700; color: #fff; flex: none; }
+    .f-ZC { background: #C98A12; } .f-ZS { background: var(--teal); } .f-ZM { background: var(--blue); } .f-USDCOP { background: #4A5BA8; } .f-otro { background: #66768A; }
+
+    /* Transacciones */
+    .grupo-fecha { font-size: .74rem; color: var(--c-suave); font-weight: 600; margin: 4px 0 6px; }
+    .trans { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
+    .trans .ficha { width: 40px; height: 40px; border-radius: 13px; }
+    .trans-titulo { font-weight: 600; font-size: .92rem; }
+    .trans-sub { font-size: .76rem; color: var(--c-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trans-monto { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: .92rem; }
+    .trans-monto small { display: block; font-size: .72rem; color: var(--c-suave); font-weight: 500; }
+    #c-trans .tarjeta-interna + .tarjeta-interna { margin-top: 10px; }
+
+    /* Alertas */
+    .alerta { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--c-borde); }
+    .alerta:last-child { border-bottom: none; }
+    .alerta-icono { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 1.1rem; }
+    .sev-alta .alerta-icono { background: var(--c-neg-fondo); color: var(--c-neg); }
+    .sev-media .alerta-icono { background: var(--c-alerta-fondo); color: var(--c-alerta); }
+    .sev-info .alerta-icono { background: var(--c-acento-suave); color: var(--c-acento); }
+    .alerta-texto strong { display: block; font-size: .92rem; font-weight: 600; }
+    .alerta-texto span { font-size: .8rem; color: var(--c-suave); }
+
+    /* Medidor */
+    #c-medidor { display: flex; flex-direction: column; }
+    .medidor { flex: 1; display: grid; place-items: center; }
+    .medidor svg { width: 100%; max-width: 300px; height: auto; }
+    .medidor-centro { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; fill: var(--c-titulo); }
+    .medidor-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: .74rem; color: var(--c-suave); }
+    .medidor-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+
+    .vacio { color: var(--c-suave); font-size: .9rem; padding: 10px 0; }
+    .error-tarjeta { color: var(--c-neg); font-size: .88rem; }
+    .cargando-txt { color: var(--c-suave); font-size: .88rem; }
+  </style>
 </head>
 <body class="cargando">
   <main id="contenido" class="contenido">
-    <div class="aviso aviso-info no-imprimir">
-      <i class="ti ti-info-circle" aria-hidden="true"></i>
-      <div>El dashboard completo (exposición, % cubierto, P&amp;L MTM y alertas) llega en la fase 6. Por ahora esta pantalla confirma tu sesión y lo que tu rol puede ver.</div>
-    </div>
+    <div class="tablero">
 
-    <div class="rejilla" style="margin-bottom:16px">
-      <section class="tarjeta" aria-labelledby="t-sesion">
-        <h2 id="t-sesion">Tu sesión</h2>
-        <dl id="sesion" style="margin:0"></dl>
+      <section class="tarjeta" id="c-hero" aria-labelledby="t-hero">
+        <div style="position:relative;z-index:1">
+          <h2 id="t-hero">Resultado MTM del día</h2>
+          <div class="hero-monto" id="hero-monto"><span class="cargando-txt" style="color:var(--c-hero-suave)">Calculando…</span></div>
+          <div class="hero-sub" id="hero-sub"></div>
+        </div>
+        <div class="hero-kpis" aria-live="polite">
+          <div class="hero-kpi"><span>Exposición total</span><strong id="k-expo">…</strong></div>
+          <div class="hero-kpi"><span>Cubierto</span><strong id="k-cub">…</strong></div>
+          <div class="hero-kpi"><span>Fuera de banda NIIF 9</span><strong id="k-banda">…</strong></div>
+        </div>
       </section>
-      <section class="tarjeta" aria-labelledby="t-permisos">
-        <h2 id="t-permisos">Lo que puedes hacer</h2>
-        <ul id="permisos" style="margin:0;padding-left:18px"></ul>
-      </section>
-    </div>
 
-    <section class="tarjeta" aria-labelledby="t-datos">
-      <h2 id="t-datos">Datos visibles para ti</h2>
-      <p class="muted">Conteos leídos con tu sesión: Postgres filtra por tu empresa y tu acceso a HedgeDesk.</p>
-      <div class="rejilla" id="conteos" aria-live="polite"></div>
-    </section>
+      <section class="tarjeta" id="c-trans" aria-labelledby="t-trans">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-trans">Transacciones recientes</h2>
+          <span class="btn-redondo btn-esquina" title="El ledger completo llega con Coberturas (fase 3)" aria-hidden="true"><i class="ti ti-arrow-up-right"></i></span>
+        </div>
+        <div id="trans-lista"><p class="cargando-txt">Cargando…</p></div>
+      </section>
+
+      <section class="tarjeta" id="c-mercado" aria-labelledby="t-mercado">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-mercado">Mercado y exposición</h2>
+          <span class="muted" style="font-size:.8rem" id="mercado-fecha"></span>
+        </div>
+        <div class="mercado">
+          <div>
+            <p class="subtitulo">Precios aprobados</p>
+            <div id="precios-lista"><p class="cargando-txt">Cargando…</p></div>
+          </div>
+          <div>
+            <p class="subtitulo">Exposición por commodity · cubierto vs. por cubrir</p>
+            <div id="barras"><p class="cargando-txt">Cargando…</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tarjeta" id="c-alertas" aria-labelledby="t-alertas">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-alertas">Alertas del día</h2>
+          <span class="etiqueta" id="alertas-total"></span>
+        </div>
+        <div id="alertas" tabindex="-1"><p class="cargando-txt">Cargando…</p></div>
+      </section>
+
+      <section class="tarjeta" id="c-medidor" aria-labelledby="t-medidor">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-medidor">Nivel de cobertura</h2>
+        </div>
+        <div class="medidor" id="medidor"><p class="cargando-txt">Cargando…</p></div>
+        <div class="medidor-leyenda" aria-hidden="true">
+          <span><i style="background:var(--c-neg)"></i>&lt; 50 %</span>
+          <span><i style="background:var(--amber)"></i>50–80 %</span>
+          <span><i style="background:var(--teal)"></i>80–100 %</span>
+          <span><i style="background:var(--c-acento)"></i>&gt; 100 %</span>
+        </div>
+      </section>
+
+      <section class="tarjeta" id="c-pos" aria-labelledby="t-pos">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-pos">Posiciones vigentes</h2>
+          <div>
+            <label for="filtro-inst" class="sr-only">Filtrar por instrumento</label>
+            <select id="filtro-inst" class="compacto"><option value="">Todos los instrumentos</option></select>
+          </div>
+        </div>
+        <div class="tabla-wrap">
+          <table class="tabla">
+            <caption class="sr-only">Posiciones vigentes con su MTM del día</caption>
+            <thead><tr>
+              <th>Cobertura</th><th>Subyacente</th><th>Instrumento</th><th>Posición</th>
+              <th class="num">Cantidad vigente</th><th class="num">Strike</th><th class="num">Spot</th>
+              <th class="num">MTM USD</th><th class="num">MTM COP</th><th class="num">Vence</th>
+            </tr></thead>
+            <tbody id="pos-filas"><tr><td colspan="10" class="cargando-txt">Cargando…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="muted" style="font-size:.78rem;margin:10px 0 0">MTM en Lite: valor intrínseco, sin valor tiempo (también en FX: sin puntos forward ni descuento). Exposición estimada a precio spot: contratos de compra activos en commodities y facturas aprobadas por pagar en dólares.</p>
+      </section>
+
+    </div>
   </main>
 
   <script type="module">
-    import { iniciarPagina } from './assets/_layout.js';
-    import { ROLES, esc, puedeEscribir, esAdmin, mensajeError } from './assets/_supabase.js';
+    import { iniciarPagina, marcarAlertas } from './assets/_layout.js';
+    import { esc, puedeEscribir, fmtUSD, fmtCOP, fmtNum, fmtFecha, diasHasta, claseDias, claseSigno, mensajeError, rutaApp } from './assets/_supabase.js';
+    import { valorar, dec, sumar, multiplicar, dividir, texto, comparar } from './assets/_mtm.js';
 
-    const ctx = await iniciarPagina({ pagina: 'dashboard', titulo: 'Dashboard' });
-    if (ctx) {
-      const { supabase } = ctx;
+    const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', fx_forward: 'Forward FX',
+                    opcion_call: 'Call', opcion_put: 'Put', collar: 'Collar' };
+    const TIPO_TX = { apertura: 'Apertura', rollover_cierre: 'Cierre por roll-over', rollover_apertura: 'Apertura por roll-over',
+                      cierre: 'Cierre', ejercicio: 'Ejercicio', expiracion: 'Expiración', margin_call: 'Margin call', ajuste: 'Ajuste' };
+    const CERO = dec(0);
 
-      const filas = [
-        ['Usuario', ctx.perfil?.nombre || '—'],
-        ['Correo', ctx.user.email],
-        ['Rol en HedgeDesk', (ROLES[ctx.rol] ?? ctx.rol) + (ctx.esSuperadmin ? ' (por ser administrador general)' : '')],
-        ['Empresa', ctx.empresa?.nombre ?? '—'],
-      ];
-      document.getElementById('sesion').innerHTML = filas.map(([k, v]) =>
-        `<dt class="kpi-titulo">${esc(k)}</dt><dd style="margin:0 0 10px;font-weight:500">${esc(v)}</dd>`).join('');
-
-      const permisos = ['Consultar coberturas, precios, MTM, facturas, alertas e informes.'];
-      if (puedeEscribir(ctx.rol)) {
-        permisos.push('Capturar precios, coberturas, facturas y novedades (entran como pendientes).');
-        permisos.push('Aprobar o rechazar lo que capturen otros. Nunca lo que tú mismo creaste.');
-        permisos.push('Editar maestros y contratos de compra.');
-      }
-      if (esAdmin(ctx.rol)) permisos.push('Cambiar la configuración de la empresa (banda de efectividad, días de alerta, tolerancia de variación).');
-      if (ctx.esSuperadmin) permisos.push('Asignar y quitar accesos a otros usuarios (pantalla Usuarios, fase 7).');
-      if (!puedeEscribir(ctx.rol)) permisos.push('Tu rol es de solo lectura: no verás botones para crear ni aprobar.');
-      document.getElementById('permisos').innerHTML = permisos.map(p => `<li>${esc(p)}</li>`).join('');
-
-      const conteos = [
-        ['Posiciones vigentes', 'v_posicion_vigente', q => q],
-        ['Coberturas pendientes', 'cobertura', q => q.eq('status', 'pendiente')],
-        ['Facturas', 'factura', q => q],
-        ['Precios aprobados', 'precio_mercado', q => q.eq('status', 'aprobada')],
-      ];
-      const cont = document.getElementById('conteos');
-      const resultados = await Promise.all(conteos.map(async ([titulo, tabla, filtro]) => {
-        const { count, error } = await filtro(supabase.from(tabla).select('*', { count: 'exact', head: true }));
-        return { titulo, count, error };
-      }));
-      cont.innerHTML = resultados.map(r => `
-        <div class="tarjeta" style="box-shadow:none">
-          <div class="kpi-titulo">${esc(r.titulo)}</div>
-          ${r.error
-            ? `<div class="negativo" style="font-size:.9rem">${esc(mensajeError(r.error))}</div>`
-            : `<div class="kpi-valor">${r.count}</div>`}
-        </div>`).join('');
+    function ficha(codigo) {
+      const cls = ['ZC', 'ZS', 'ZM', 'USDCOP'].includes(codigo) ? 'f-' + codigo : 'f-otro';
+      const txt = codigo === 'USDCOP' ? 'USD' : String(codigo ?? '?').slice(0, 3);
+      return `<span class="ficha ${cls}" aria-hidden="true">${esc(txt)}</span>`;
     }
+    const errorEn = (id, e) => { document.getElementById(id).innerHTML = `<p class="error-tarjeta">${esc(mensajeError(e))}</p>`; };
+
+    async function pintar(ctx) {
+      const { supabase } = ctx;
+      const [rCom, rPre, rPos, rCon, rFac, rTx, rVal, ...rPend] = await Promise.all([
+        supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, factor_a_usd, factor_comercial_a_fisica, decimales_cotizacion').eq('activo', true).order('codigo'),
+        supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).order('fecha', { ascending: false }).limit(600),
+        supabase.from('v_posicion_vigente').select('*').order('fecha_vencimiento'),
+        supabase.from('contrato_compra').select('commodity_id, cantidad_total').eq('status', 'activo'),
+        supabase.from('factura').select('numero_factura, commodity_id, monto_usd, fecha_vencimiento').eq('status', 'aprobada').eq('status_pago', 'pendiente'),
+        supabase.from('transaccion_derivado').select('id, tipo, fecha_valor, posicion, cantidad, strike, strike_2, resultado_realizado_usd, monto_usd, created_at, cobertura(codigo, tipo_instrumento, commodity_id)').order('created_at', { ascending: false }).limit(6),
+        supabase.from('valoracion_mtm').select('cobertura_id, fecha_valoracion, en_rango').order('fecha_valoracion', { ascending: false }).limit(500),
+        ...(puedeEscribir(ctx.rol) ? ['cobertura', 'precio_mercado', 'factura', 'novedad'].map(t =>
+          supabase.from(t).select('id', { count: 'exact', head: true }).eq('status', 'pendiente').neq('created_by', ctx.user.id)) : []),
+      ]);
+      if (rCom.error || rPre.error || rPos.error) {
+        const e = rCom.error || rPre.error || rPos.error;
+        for (const id of ['precios-lista', 'barras', 'medidor', 'alertas']) errorEn(id, e);
+        document.getElementById('hero-monto').textContent = '—';
+        document.getElementById('pos-filas').innerHTML = `<tr><td colspan="10" class="error-tarjeta">${esc(mensajeError(e))}</td></tr>`;
+        return;
+      }
+
+      // ---------- Índices ----------
+      const com = new Map(rCom.data.map(c => [c.id, c]));
+      const precios = new Map();          // commodity_id → [{fecha, precio_spot}] (más reciente primero)
+      for (const p of rPre.data) { if (!precios.has(p.commodity_id)) precios.set(p.commodity_id, []); precios.get(p.commodity_id).push(p); }
+      const fx = rCom.data.find(c => c.codigo === 'USDCOP');
+      const trmFila = fx && precios.get(fx.id)?.[0];
+      const ultimo = (cid) => precios.get(cid)?.[0];
+
+      // ---------- MTM por posición ----------
+      const filas = rPos.data.map(p => {
+        const c = com.get(p.commodity_id);
+        const pr = ultimo(p.commodity_id);
+        let v = null, err = null;
+        try {
+          if (!c) throw new Error('Commodity no visible');
+          if (!pr) throw new Error(`Sin precio aprobado de ${c.codigo}`);
+          if (!trmFila) throw new Error('Sin TRM aprobada');
+          v = valorar(
+            { tipo_instrumento: p.tipo_instrumento, posicion: p.posicion, strike: p.strike, strike_2: p.strike_2,
+              cantidad: p.cantidad_vigente, ratio_cobertura_pct: p.ratio_cobertura_pct },
+            { spot: pr.precio_spot, trm: trmFila.precio_spot, tipo_commodity: c.tipo, factor_a_usd: c.factor_a_usd });
+        } catch (e) { err = e.message; }
+        return { p, c, pr, v, err };
+      });
+      const preliminar = filas.some(f => f.pr && f.pr.fecha !== ctx.hoy) || (trmFila && trmFila.fecha !== ctx.hoy);
+      const totUSD = filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_usd) : a, CERO);
+      const totCOP = filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_cop) : a, CERO);
+      const sinValorar = filas.filter(f => f.err).length;
+
+      // ---------- Exposición y cubierto por commodity (USD a precio spot) ----------
+      const expo = new Map(), cub = new Map();
+      const add = (m, k, v) => m.set(k, sumar(m.get(k) ?? CERO, v));
+      const usdFisico = (c, cantFisica) => {
+        const pr = ultimo(c.id);
+        if (c.tipo === 'divisa') return dec(cantFisica);
+        if (!pr) return null;
+        return multiplicar(multiplicar(cantFisica, pr.precio_spot), c.factor_a_usd);
+      };
+      for (const k of (rCon.data ?? [])) {
+        const c = com.get(k.commodity_id); if (!c || c.tipo === 'divisa') continue;
+        const v = usdFisico(c, multiplicar(k.cantidad_total, c.factor_comercial_a_fisica));
+        if (v) add(expo, c.id, v);
+      }
+      if (fx) for (const f of (rFac.data ?? [])) add(expo, fx.id, f.monto_usd);
+      for (const { p, c } of filas) {
+        if (!c) continue;
+        const v = usdFisico(c, { n: dec(p.cantidad_vigente).n * dec(p.ratio_cobertura_pct).n, s: dec(p.cantidad_vigente).s + dec(p.ratio_cobertura_pct).s + 2 });
+        if (v) add(cub, c.id, v);
+      }
+      const totExpo = [...expo.values()].reduce(sumar, CERO);
+      const totCub = [...cub.values()].reduce(sumar, CERO);
+      const pct = (a, b) => comparar(b, 0) > 0 ? Number(texto(dividir(multiplicar(a, 100), b, 1))) : null;
+      const pctTotal = pct(totCub, totExpo);
+
+      // ---------- Fuera de banda (última valoración guardada de cada cobertura) ----------
+      let fueraBanda = null;
+      if (!rVal.error && rVal.data.length) {
+        const vistas = new Set(); fueraBanda = 0;
+        for (const v of rVal.data) { if (vistas.has(v.cobertura_id)) continue; vistas.add(v.cobertura_id); if (!v.en_rango) fueraBanda++; }
+      }
+
+      // ---------- Hero ----------
+      const monto = document.getElementById('hero-monto');
+      const signo = claseSigno(texto(totUSD));
+      monto.className = 'hero-monto ' + signo;
+      const usdTxt = fmtUSD(texto(totUSD), 2);
+      monto.innerHTML = `${usdTxt.startsWith('-') ? '−' : (signo === 'positivo' ? '+' : '')}<span class="moneda">$</span>${esc(usdTxt.replace(/^-?\$/, ''))}`;
+      monto.setAttribute('aria-label', `MTM del día: ${usdTxt} dólares`);
+      document.getElementById('hero-sub').innerHTML =
+        `<strong>${esc(fmtCOP(texto(totCOP)))}</strong> COP · ${filas.length} posiciones vigentes`
+        + (trmFila ? ` · TRM ${esc(fmtCOP(trmFila.precio_spot, 2))}` : '')
+        + `<br>Valor intrínseco, sin valor tiempo`
+        + (preliminar ? `<span class="marca-prelim" title="Algún precio o la TRM no es de hoy: se usó el último aprobado">Preliminar</span>` : '')
+        + (sinValorar ? ` · <span style="color:#FFD27A">${sinValorar} sin valorar</span>` : '');
+      document.getElementById('k-expo').textContent = fmtUSD(texto(totExpo));
+      document.getElementById('k-cub').textContent = pctTotal === null ? '—' : fmtNum(pctTotal, 1) + ' %';
+      document.getElementById('k-banda').textContent = fueraBanda === null ? 'Sin valoraciones' : String(fueraBanda);
+
+      // ---------- Precios ----------
+      const fechaMax = rPre.data[0]?.fecha;
+      document.getElementById('mercado-fecha').textContent = fechaMax ? `Último aprobado: ${fmtFecha(fechaMax)}` : '';
+      document.getElementById('precios-lista').innerHTML = rCom.data.map(c => {
+        const serie = (precios.get(c.id) ?? []).slice(0, 30).reverse();
+        const ult = serie.at(-1), ant = serie.at(-2);
+        if (!ult) return `<div class="precio-fila">${ficha(c.codigo)}<div><div class="precio-nombre">${esc(c.nombre)}</div><div class="precio-unidad">${esc(c.unidad_cotizacion)}</div></div><div></div><div class="precio-valor muted">Sin precio</div></div>`;
+        const vari = ant ? Number(texto(dividir(multiplicar(sumar(ult.precio_spot, multiplicar(ant.precio_spot, -1)), 100), ant.precio_spot, 2))) : null;
+        const valor = c.tipo === 'divisa' ? fmtCOP(ult.precio_spot, 2) : fmtNum(ult.precio_spot, c.decimales_cotizacion);
+        return `<div class="precio-fila">${ficha(c.codigo)}
+          <div><div class="precio-nombre">${esc(c.nombre)}</div><div class="precio-unidad">${esc(c.unidad_cotizacion)} · ${fmtFecha(ult.fecha)}</div></div>
+          ${sparkline(serie.map(s => Number(s.precio_spot)), vari)}
+          <div><div class="precio-valor">${esc(valor)}</div>
+            <div class="precio-var ${vari === null ? 'muted' : vari >= 0 ? 'positivo' : 'negativo'}">${vari === null ? 'sin día anterior' : (vari > 0 ? '+' : '') + fmtNum(vari, 2) + ' %'}</div></div>
+        </div>`;
+      }).join('');
+
+      // ---------- Barras de exposición ----------
+      const conExpo = rCom.data.filter(c => expo.has(c.id) || cub.has(c.id));
+      document.getElementById('barras').innerHTML = conExpo.length ? conExpo.map(c => {
+        const e = expo.get(c.id) ?? CERO, k = cub.get(c.id) ?? CERO;
+        const p = pct(k, e);
+        const ancho = p === null ? 100 : Math.min(p, 100);
+        const color = p === null ? 'var(--c-acento)' : p < 50 ? 'var(--c-neg)' : p < 80 ? 'var(--amber)' : p <= 100 ? 'var(--teal)' : 'var(--c-acento)';
+        return `<div class="barra-fila">
+          <div class="barra-cab"><strong>${esc(c.nombre)}</strong><span class="num">${p === null ? 'sin exposición registrada' : fmtNum(p, 1) + ' % cubierto'}</span></div>
+          <div class="barra-pista" role="img" aria-label="${esc(c.nombre)}: ${p === null ? 'cubierto sin exposición registrada' : fmtNum(p, 1) + ' por ciento cubierto'}">
+            <div class="barra-lleno" style="width:${ancho}%;background:${color}"></div></div>
+          <div class="barra-pie"><span>Cubierto ${esc(fmtUSD(texto(k)))}</span><span>Exposición ${esc(fmtUSD(texto(e)))}</span></div>
+        </div>`;
+      }).join('') : '<p class="vacio">Sin contratos activos ni facturas por pagar.</p>';
+
+      // ---------- Medidor ----------
+      document.getElementById('medidor').innerHTML = medidor(pctTotal);
+
+      // ---------- Transacciones ----------
+      if (rTx.error) errorEn('trans-lista', rTx.error);
+      else if (!rTx.data.length) document.getElementById('trans-lista').innerHTML = '<p class="vacio">Todavía no hay transacciones en el ledger.</p>';
+      else {
+        const porFecha = new Map();
+        for (const t of rTx.data) { if (!porFecha.has(t.fecha_valor)) porFecha.set(t.fecha_valor, []); porFecha.get(t.fecha_valor).push(t); }
+        const mtmPorTx = new Map(filas.filter(f => f.v).map(f => [f.p.id, f.v.mtm_usd]));
+        document.getElementById('trans-lista').innerHTML = [...porFecha].map(([fecha, txs]) => `
+          <div class="tarjeta-interna">
+            <div class="grupo-fecha">${fmtFecha(fecha)}</div>
+            ${txs.map(t => {
+              const c = com.get(t.cobertura?.commodity_id);
+              const cant = t.cantidad ? `${fmtNum(t.cantidad)} ${esc(c?.unidad_fisica ?? '')}` : '';
+              const strike = t.strike ? ` @ ${fmtNum(t.strike, c?.decimales_cotizacion ?? 2)}${t.strike_2 ? ' / ' + fmtNum(t.strike_2, c?.decimales_cotizacion ?? 2) : ''}` : '';
+              const valor = mtmPorTx.get(t.id) ?? t.resultado_realizado_usd ?? t.monto_usd;
+              const rot = mtmPorTx.has(t.id) ? 'MTM hoy' : t.resultado_realizado_usd != null ? 'Realizado' : t.monto_usd != null ? 'Monto' : '';
+              return `<div class="trans">${ficha(c?.codigo)}
+                <div style="min-width:0"><div class="trans-titulo">${esc(TIPO_TX[t.tipo] ?? t.tipo)} · ${esc(t.cobertura?.codigo ?? '')}</div>
+                  <div class="trans-sub">${esc(INSTR[t.cobertura?.tipo_instrumento] ?? '')} ${esc(t.posicion)} · ${cant}${strike}</div></div>
+                <div class="trans-monto ${valor != null ? claseSigno(String(valor)) : ''}">${valor != null ? esc(fmtUSD(String(valor), 2)) : '—'}<small>${rot}</small></div>
+              </div>`;
+            }).join('')}
+          </div>`).join('');
+      }
+
+      // ---------- Alertas (provisional: las vistas SQL llegan en la fase 6) ----------
+      const alertas = [];
+      for (const { p, c } of filas) {
+        const d = diasHasta(p.fecha_vencimiento);
+        if (d <= 30) alertas.push({ sev: d <= 15 ? 'alta' : 'media', icono: 'ti-calendar-due',
+          titulo: `${p.codigo} vence ${d < 0 ? 'hace ' + -d + ' días' : d === 0 ? 'hoy' : 'en ' + d + ' días'}`,
+          detalle: `${INSTR[p.tipo_instrumento] ?? p.tipo_instrumento} de ${c?.nombre ?? ''} · ${fmtFecha(p.fecha_vencimiento)}`, orden: d });
+      }
+      for (const f of (rFac.data ?? [])) {
+        const d = diasHasta(f.fecha_vencimiento);
+        if (d <= 15) alertas.push({ sev: d < 0 ? 'alta' : 'media', icono: 'ti-file-alert',
+          titulo: d < 0 ? `Factura ${f.numero_factura} vencida hace ${-d} días` : `Factura ${f.numero_factura} vence ${d === 0 ? 'hoy' : 'en ' + d + ' días'}`,
+          detalle: `${fmtUSD(f.monto_usd)} por pagar · ${fmtFecha(f.fecha_vencimiento)}`, orden: d });
+      }
+      if (!trmFila || trmFila.fecha !== ctx.hoy) alertas.push({ sev: 'media', icono: 'ti-currency-dollar',
+        titulo: 'No hay TRM aprobada para hoy', detalle: trmFila ? `Se usa la del ${fmtFecha(trmFila.fecha)}; el MTM queda como preliminar.` : 'Sin TRM no se puede valorar.', orden: -1 });
+      if (sinValorar) alertas.push({ sev: 'alta', icono: 'ti-alert-triangle', titulo: `${sinValorar} posiciones sin valorar`,
+        detalle: filas.filter(f => f.err).map(f => `${f.p.codigo}: ${f.err}`).join(' · '), orden: -2 });
+      const nombresPend = ['coberturas', 'precios', 'facturas', 'novedades'];
+      rPend.forEach((r, i) => { if (!r.error && r.count > 0) alertas.push({ sev: 'info', icono: 'ti-checklist',
+        titulo: `${r.count} ${nombresPend[i]} por aprobar`, detalle: 'Capturadas por otros usuarios: puedes aprobarlas o rechazarlas.', orden: 100 + i }); });
+      alertas.sort((a, b) => ({ alta: 0, media: 1, info: 2 }[a.sev] - { alta: 0, media: 1, info: 2 }[b.sev]) || a.orden - b.orden);
+      const urgentes = alertas.filter(a => a.sev !== 'info').length;
+      marcarAlertas(urgentes);
+      document.getElementById('alertas-total').textContent = alertas.length ? `${alertas.length} activas` : 'Sin alertas';
+      document.getElementById('alertas').innerHTML = alertas.length ? alertas.map(a => `
+        <div class="alerta sev-${a.sev}">
+          <span class="alerta-icono"><i class="ti ${a.icono}" aria-hidden="true"></i></span>
+          <div class="alerta-texto"><strong>${esc(a.titulo)}</strong><span>${esc(a.detalle)}</span></div>
+          <span class="etiqueta ${a.sev === 'alta' ? 'etiqueta-rechazada' : a.sev === 'media' ? 'etiqueta-pendiente' : ''}">${a.sev === 'alta' ? 'Urgente' : a.sev === 'media' ? 'Atención' : 'Para ti'}</span>
+        </div>`).join('') : '<p class="vacio">Nada que atender hoy.</p>';
+      if (location.hash === '#alertas') document.getElementById('c-alertas').scrollIntoView({ behavior: 'smooth' });
+
+      // ---------- Tabla de posiciones ----------
+      const filtro = document.getElementById('filtro-inst');
+      const tipos = [...new Set(filas.map(f => f.p.tipo_instrumento))];
+      filtro.innerHTML = '<option value="">Todos los instrumentos</option>' + tipos.map(t => `<option value="${esc(t)}">${esc(INSTR[t] ?? t)}</option>`).join('');
+      const pintarTabla = () => {
+        const sel = filtro.value;
+        const vis = filas.filter(f => !sel || f.p.tipo_instrumento === sel);
+        document.getElementById('pos-filas').innerHTML = vis.length ? vis.map(({ p, c, pr, v, err }) => {
+          const d = diasHasta(p.fecha_vencimiento);
+          const dec_ = c?.decimales_cotizacion ?? 2;
+          return `<tr>
+            <td><strong>${esc(p.codigo)}</strong></td>
+            <td><span style="display:inline-flex;align-items:center;gap:8px">${ficha(c?.codigo)}${esc(c?.nombre ?? '—')}</span></td>
+            <td>${esc(INSTR[p.tipo_instrumento] ?? p.tipo_instrumento)}</td>
+            <td>${esc(p.posicion)}</td>
+            <td class="num">${fmtNum(p.cantidad_vigente)} ${esc(c?.unidad_fisica ?? '')}${Number(p.ratio_cobertura_pct) !== 100 ? ` <span class="muted">· ${fmtNum(p.ratio_cobertura_pct, 0)} %</span>` : ''}</td>
+            <td class="num">${fmtNum(p.strike, dec_)}${p.strike_2 ? ' / ' + fmtNum(p.strike_2, dec_) : ''}</td>
+            <td class="num">${pr ? fmtNum(pr.precio_spot, dec_) : '—'}</td>
+            <td class="num ${v ? claseSigno(v.mtm_usd) : ''}">${v ? fmtUSD(v.mtm_usd, 2) : `<span class="negativo" title="${esc(err)}">Sin valorar</span>`}</td>
+            <td class="num ${v ? claseSigno(v.mtm_cop) : ''}">${v ? fmtCOP(v.mtm_cop) : '—'}</td>
+            <td class="num ${claseDias(d)}">${d} d <span class="muted" style="font-weight:400">· ${fmtFecha(p.fecha_vencimiento)}</span></td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="10" class="vacio">No hay posiciones vigentes con ese filtro.</td></tr>';
+      };
+      filtro.addEventListener('change', pintarTabla);
+      pintarTabla();
+    }
+
+    function sparkline(valores, vari) {
+      if (valores.length < 2) return '<svg class="spark" aria-hidden="true"></svg>';
+      const min = Math.min(...valores), max = Math.max(...valores), r = max - min || 1;
+      const pts = valores.map((v, i) => `${(i / (valores.length - 1) * 92 + 2).toFixed(1)},${(26 - (v - min) / r * 22).toFixed(1)}`).join(' ');
+      const color = vari === null ? 'var(--c-suave)' : vari >= 0 ? 'var(--c-pos)' : 'var(--c-neg)';
+      const [ux, uy] = pts.split(' ').at(-1).split(',');
+      return `<svg class="spark" viewBox="0 0 96 30" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${ux}" cy="${uy}" r="2.6" fill="${color}"/></svg>`;
+    }
+
+    // Semicírculo de 0 a 120 %: rojo < 50, ámbar 50–80, teal 80–100, azul > 100 (sobrecubierto)
+    function medidor(p) {
+      const cx = 150, cy = 140, R = 112, grosor = 34, MAX = 120;
+      const ang = (v) => Math.PI * (1 - Math.min(Math.max(v, 0), MAX) / MAX);
+      const pt = (v, rr) => [cx + rr * Math.cos(ang(v)), cy - rr * Math.sin(ang(v))];
+      const arco = (a, b, color) => {
+        const [x1, y1] = pt(a, R), [x2, y2] = pt(b, R);
+        return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${color}" stroke-width="${grosor}" fill="none"/>`;
+      };
+      const gap = 1.2;
+      const tramos = [[0, 50, 'var(--c-neg)'], [50, 80, 'var(--amber)'], [80, 100, 'var(--teal)'], [100, 120, 'var(--c-acento)']]
+        .map(([a, b, c], i) => arco(a + (i ? gap : 0), b - (i < 3 ? gap : 0), c)).join('');
+      let aguja = '';
+      if (p !== null) {
+        const [ax, ay] = pt(p, R - grosor / 2 - 8);
+        aguja = `<line x1="${cx}" y1="${cy}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--c-titulo)" stroke-width="5" stroke-linecap="round"/>
+                 <circle cx="${cx}" cy="${cy}" r="9" fill="var(--c-titulo)"/>`;
+      }
+      const etiqueta = p === null ? 'Sin exposición' : fmtNum(p, 1) + ' %';
+      const lectura = p === null ? 'No hay exposición registrada para calcular el nivel de cobertura.'
+        : `Nivel de cobertura total: ${fmtNum(p, 1)} por ciento de la exposición.`;
+      return `<svg viewBox="0 0 300 190" role="img" aria-label="${esc(lectura)}">
+        <path d="M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy}" stroke="var(--c-barra-pista)" stroke-width="${grosor + 6}" fill="none"/>
+        ${tramos}${aguja}
+        <text x="${cx}" y="${cy + 42}" text-anchor="middle" class="medidor-centro">${esc(etiqueta)}</text>
+      </svg>`;
+    }
+
+    // Al final: las constantes de arriba ya están inicializadas
+    const ctx = await iniciarPagina({ pagina: 'dashboard', titulo: 'Dashboard' });
+    if (ctx) await pintar(ctx);
   </script>
 </body>
 </html>
