@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pruebas del motor MTM · HedgeDesk Lite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="../assets/_styles.css">
+  <style>
+    body { padding: 32px; max-width: 1180px; margin: 0 auto; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .resultado-ok { color: var(--teal); font-weight: 600; }
+    .resultado-falla { color: var(--red); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Pruebas del motor MTM</h1>
+  <p class="muted">Motor <code>assets/_mtm.js</code>, valor intrínseco. Los casos 1 a 4 son los obligatorios de CLAUDE.md; los demás son espejo de <code>supabase/checks/05_motor_casos.sql</code> y de bordes de redondeo. Todo debe cuadrar exacto, sin tolerancia.</p>
+  <p id="resumen" role="status" aria-live="polite">Corriendo…</p>
+  <div class="tabla-wrap">
+    <table class="tabla">
+      <caption class="sr-only">Resultado de cada caso de prueba</caption>
+      <thead>
+        <tr><th>Caso</th><th>Campo</th><th class="num">Esperado</th><th class="num">Obtenido</th><th>Resultado</th></tr>
+      </thead>
+      <tbody id="filas"></tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    import { valorar, particionNiif9, texto, dividir, redondear, iguales } from '../assets/_mtm.js';
+
+    const filas = [];
+    const caso = (nombre, fn, esperados) => {
+      let obtenido;
+      try { obtenido = fn(); } catch (e) { obtenido = { error: e.message }; }
+      for (const [campo, esperado] of Object.entries(esperados)) {
+        const v = obtenido[campo];
+        let ok;
+        if (typeof esperado === 'boolean') ok = v === esperado;
+        else if (typeof esperado === 'string' && esperado.startsWith('error:')) ok = typeof obtenido.error === 'string' && obtenido.error.includes(esperado.slice(6));
+        else ok = v !== undefined && v !== null && iguales(v, esperado);
+        filas.push({ nombre, campo, esperado: String(esperado), obtenido: obtenido.error && campo !== 'error' ? obtenido.error : String(v), ok });
+      }
+    };
+
+    const agri = (spot) => ({ spot, trm: 4185, tipo_commodity: 'agricola', factor_a_usd: 0.01 });
+
+    // 1 · Soya Long, strike 1342 ¢/bu, spot 1358.50, 50,000 bu, ratio 80 %
+    caso('1 · Soya futuro Long', () => valorar(
+      { tipo_instrumento: 'futuro', posicion: 'Long', strike: 1342, cantidad: 50000, ratio_cobertura_pct: 80 },
+      agri(1358.50)), { delta_cot: '16.5', mtm_usd: '6600.00', mtm_cop: '27621000.00' });
+
+    // 2 · FX Short, strike 4,190, spot 4,185, nocional USD 2,100,000, ratio 100 %
+    caso('2 · FX forward Short', () => valorar(
+      { tipo_instrumento: 'fx_forward', posicion: 'Short', strike: 4190, cantidad: 2100000, ratio_cobertura_pct: 100 },
+      { spot: 4185, trm: 4185, tipo_commodity: 'divisa', factor_a_usd: null }),
+      { delta_cot: '5', mtm_cop: '10500000.00', mtm_usd: '2508.96' });
+
+    // 2b · Mismo forward, Long (importador que compra dólares)
+    caso('2b · FX forward Long importador', () => valorar(
+      { tipo_instrumento: 'fx_forward', posicion: 'Long', strike: 4190, cantidad: 2100000, ratio_cobertura_pct: 100 },
+      { spot: 4185, trm: 4185, tipo_commodity: 'divisa', factor_a_usd: null }),
+      { delta_cot: '-5', mtm_cop: '-10500000.00', mtm_usd: '-2508.96' });
+
+    // 3 · Efectividad 78.3 %, mtm 100,000, banda 80–125
+    caso('3 · Partición ORI / inefectiva', () => particionNiif9(
+      { mtm_usd: 100000, efectividad_pct: 78.3, umbral_min: 80, umbral_max: 125 }),
+      { en_rango: false, ori_usd: '78300.00', inefectivo_usd: '21700.00' });
+
+    // 4 · Put comprada strike 480
+    caso('4a · Put comprada, spot 500', () => valorar(
+      { tipo_instrumento: 'opcion_put', posicion: 'Long', strike: 480, cantidad: 1, ratio_cobertura_pct: 100 }, agri(500)),
+      { delta_cot: '0', mtm_usd: '0.00' });
+    caso('4b · Put comprada, spot 460', () => valorar(
+      { tipo_instrumento: 'opcion_put', posicion: 'Long', strike: 480, cantidad: 1, ratio_cobertura_pct: 100 }, agri(460)),
+      { delta_cot: '20', mtm_usd: '0.20' });
+
+    // 5 · Collar comprador 460 / 500 (put vendida 460, call comprada 500)
+    const collar = (spot) => valorar(
+      { tipo_instrumento: 'collar', posicion: 'Long', strike: 460, strike_2: 500, cantidad: 1, ratio_cobertura_pct: 100 }, agri(spot));
+    caso('5a · Collar, spot 492.75 (entre strikes)', () => collar(492.75), { delta_cot: '0' });
+    caso('5b · Collar, spot 520 (call en el dinero)', () => collar(520), { delta_cot: '20' });
+    caso('5c · Collar, spot 440 (put vendida en contra)', () => collar(440), { delta_cot: '-20' });
+
+    // Seed (check 06): torta swap Long 380, spot 395.20, 3,307 st, factor 1 USD/st, ratio 100 %
+    caso('6 · Torta swap Long (seed)', () => valorar(
+      { tipo_instrumento: 'swap', posicion: 'Long', strike: 380, cantidad: 3307, ratio_cobertura_pct: 100 },
+      { spot: 395.20, trm: 4185, tipo_commodity: 'agricola', factor_a_usd: 1 }),
+      { delta_cot: '15.2', mtm_usd: '50266.40', mtm_cop: '210364884.00' });
+
+    // Bordes: aritmética exacta y redondeo mitad lejos de cero (como round() de Postgres)
+    caso('7a · 0.1 + 0.2 sin error de float', () => valorar(
+      { tipo_instrumento: 'futuro', posicion: 'Long', strike: '0.1', cantidad: 100, ratio_cobertura_pct: 100 },
+      { spot: '0.3', trm: 1, tipo_commodity: 'agricola', factor_a_usd: 1 }), { delta_cot: '0.2', mtm_usd: '20.00' });
+    caso('7b · Redondeo 0.005 → 0.01', () => ({ v: texto(redondear('0.005', 2)) }), { v: '0.01' });
+    caso('7c · Redondeo −0.005 → −0.01', () => ({ v: texto(redondear('-0.005', 2)) }), { v: '-0.01' });
+    caso('7d · División 10,500,000 / 4,185', () => ({ v: texto(dividir('10500000', '4185', 2)) }), { v: '2508.96' });
+    caso('7e · Dentro de banda: todo a ORI', () => particionNiif9(
+      { mtm_usd: '-1234.56', efectividad_pct: 95, umbral_min: 80, umbral_max: 125 }),
+      { en_rango: true, ori_usd: '-1234.56', inefectivo_usd: '0.00' });
+
+    // Errores claros
+    caso('8a · Collar sin strike_2', () => valorar(
+      { tipo_instrumento: 'collar', posicion: 'Long', strike: 460, cantidad: 1, ratio_cobertura_pct: 100 }, agri(470)),
+      { error: 'error:strike_2' });
+    caso('8b · Spot con coma decimal', () => valorar(
+      { tipo_instrumento: 'futuro', posicion: 'Long', strike: 1, cantidad: 1, ratio_cobertura_pct: 100 }, agri('1358,5')),
+      { error: 'error:punto como separador' });
+
+    // Pintar
+    const tbody = document.getElementById('filas');
+    for (const f of filas) {
+      const tr = document.createElement('tr');
+      for (const [v, cls] of [[f.nombre], [f.campo], [f.esperado, 'num'], [f.obtenido, 'num'],
+                              [f.ok ? 'Cuadra' : 'No cuadra', f.ok ? 'resultado-ok' : 'resultado-falla']]) {
+        const td = document.createElement('td');
+        td.textContent = v;
+        if (cls) td.className = cls;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    const fallas = filas.filter(f => !f.ok).length;
+    const casos = new Set(filas.map(f => f.nombre)).size;
+    const resumen = document.getElementById('resumen');
+    resumen.textContent = fallas === 0
+      ? `Todo cuadra: ${casos} casos, ${filas.length} comprobaciones.`
+      : `${fallas} de ${filas.length} comprobaciones no cuadran. Revisa las filas en rojo.`;
+    resumen.className = fallas === 0 ? 'resultado-ok' : 'resultado-falla';
+    document.title = (fallas === 0 ? 'OK · ' : 'FALLA · ') + document.title;
+  </script>
+</body>
+</html>

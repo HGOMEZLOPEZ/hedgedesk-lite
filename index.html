@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingresar · HedgeDesk Lite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+  <script>
+    // Se lee antes de que el cliente de Supabase consuma el enlace del correo
+    window.__hashInicial = location.hash;
+  </script>
+</head>
+<body>
+  <main class="login-fondo">
+    <div class="login-caja">
+      <div class="login-marca">
+        <i class="ti ti-shield-half" aria-hidden="true"></i>
+        <strong>HedgeDesk Lite</strong>
+      </div>
+      <p class="sub">Coberturas de commodities y dólar · Santa Anita Nápoles</p>
+
+      <div id="mensaje" role="alert" aria-live="assertive"></div>
+
+      <!-- Ingreso -->
+      <form id="form-login" novalidate>
+        <div class="campo">
+          <label for="login-email">Correo</label>
+          <input id="login-email" type="email" autocomplete="username" required>
+        </div>
+        <div class="campo">
+          <label for="login-clave">Contraseña</label>
+          <input id="login-clave" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-primario btn-bloque" type="submit" id="btn-login">Ingresar</button>
+        <div class="login-pie">
+          <button type="button" class="btn btn-enlace" id="ir-recuperar">¿Olvidaste tu contraseña?</button>
+        </div>
+      </form>
+
+      <!-- Recuperar contraseña -->
+      <form id="form-recuperar" novalidate hidden>
+        <h2>Recuperar contraseña</h2>
+        <p class="muted">Te enviamos un enlace para definir una contraseña nueva.</p>
+        <div class="campo">
+          <label for="rec-email">Correo</label>
+          <input id="rec-email" type="email" autocomplete="username" required>
+        </div>
+        <button class="btn btn-primario btn-bloque" type="submit" id="btn-recuperar">Enviar enlace</button>
+        <div class="login-pie">
+          <button type="button" class="btn btn-enlace" id="volver-login">Volver a ingresar</button>
+        </div>
+      </form>
+
+      <!-- Definir contraseña (enlace de recuperación o invitación) -->
+      <form id="form-clave" novalidate hidden>
+        <h2 id="clave-titulo">Define tu contraseña</h2>
+        <div class="campo">
+          <label for="clave-nueva">Contraseña nueva</label>
+          <input id="clave-nueva" type="password" autocomplete="new-password" minlength="8" required aria-describedby="clave-ayuda">
+          <span class="ayuda" id="clave-ayuda">Mínimo 8 caracteres.</span>
+        </div>
+        <div class="campo">
+          <label for="clave-confirma">Repite la contraseña</label>
+          <input id="clave-confirma" type="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button class="btn btn-primario btn-bloque" type="submit" id="btn-clave">Guardar contraseña</button>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { supabase, leerAcceso, MENSAJE_ACCESO, rutaApp, esc, mensajeError } from './assets/_supabase.js';
+
+    const $ = (id) => document.getElementById(id);
+    const formularios = { login: $('form-login'), recuperar: $('form-recuperar'), clave: $('form-clave') };
+
+    function mostrar(cual) {
+      for (const [k, f] of Object.entries(formularios)) f.hidden = k !== cual;
+      const primero = formularios[cual].querySelector('input');
+      if (primero) primero.focus();
+    }
+    function aviso(texto, tipo = 'error') {
+      const icono = { error: 'ti-alert-triangle', ok: 'ti-circle-check', info: 'ti-info-circle' }[tipo];
+      $('mensaje').innerHTML = texto
+        ? `<div class="aviso aviso-${tipo}"><i class="ti ${icono}" aria-hidden="true"></i><div>${esc(texto)}</div></div>`
+        : '';
+    }
+    function ocupado(boton, si, texto) {
+      boton.disabled = si;
+      if (si) { boton.dataset.texto = boton.textContent; boton.textContent = texto; }
+      else if (boton.dataset.texto) boton.textContent = boton.dataset.texto;
+    }
+
+    function traducirAuth(error) {
+      const m = error?.message || '';
+      if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos. Revisa ambos e inténtalo de nuevo.';
+      if (/Email not confirmed/i.test(m)) return 'Tu correo todavía no está confirmado. Abre el enlace que te llegó o pídele al administrador general que lo confirme.';
+      if (/rate limit|too many/i.test(m)) return 'Demasiados intentos seguidos. Espera unos minutos y vuelve a intentarlo.';
+      if (/Password should be at least|weak/i.test(m)) return 'La contraseña es muy débil. Usa al menos 8 caracteres combinando letras y números.';
+      if (/same.*password|different from the old/i.test(m)) return 'La contraseña nueva debe ser distinta de la anterior.';
+      if (/expired|invalid.*(link|token)|otp/i.test(m)) return 'El enlace ya venció o ya se usó. Pide uno nuevo con "¿Olvidaste tu contraseña?".';
+      return mensajeError(error);
+    }
+
+    // Después de tener sesión: entra si tiene acceso a hedge; si no, explica y cierra
+    async function entrar() {
+      let acceso;
+      try { acceso = await leerAcceso(); }
+      catch (e) { aviso(mensajeError(e)); return; }
+      if (acceso.estado === 'ok') {
+        const volver = new URLSearchParams(location.search).get('volver');
+        location.replace(volver && /^[a-z]+\.html$/.test(volver) ? rutaApp(volver) : rutaApp('dashboard.html'));
+        return;
+      }
+      if (acceso.estado !== 'sin_sesion') {
+        await supabase.auth.signOut();
+        aviso(MENSAJE_ACCESO[acceso.estado]);
+      }
+      mostrar('login');
+    }
+
+    // ---------------- Ingreso ----------------
+    formularios.login.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('login-email').value.trim();
+      const password = $('login-clave').value;
+      $('login-email').setAttribute('aria-invalid', String(!email));
+      $('login-clave').setAttribute('aria-invalid', String(!password));
+      if (!email || !password) { aviso('Escribe tu correo y tu contraseña.'); return; }
+      aviso('');
+      ocupado($('btn-login'), true, 'Ingresando…');
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        ocupado($('btn-login'), false);
+        aviso(traducirAuth(error));
+        $('login-clave').select();
+        return;
+      }
+      await entrar();
+      ocupado($('btn-login'), false);
+    });
+
+    // ---------------- Recuperar ----------------
+    $('ir-recuperar').addEventListener('click', () => {
+      aviso('');
+      $('rec-email').value = $('login-email').value.trim();
+      mostrar('recuperar');
+    });
+    $('volver-login').addEventListener('click', () => { aviso(''); mostrar('login'); });
+
+    formularios.recuperar.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('rec-email').value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { aviso('Escribe un correo válido, por ejemplo nombre@empresa.com.'); return; }
+      ocupado($('btn-recuperar'), true, 'Enviando…');
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: location.origin + rutaApp('index.html'),
+      });
+      ocupado($('btn-recuperar'), false);
+      if (error) { aviso(traducirAuth(error)); return; }
+      // Mismo mensaje exista o no el correo: no revela quién tiene cuenta
+      aviso('Si el correo tiene cuenta, en unos minutos te llega un enlace para definir la contraseña. Revisa también la carpeta de spam.', 'ok');
+      mostrar('login');
+    });
+
+    // ---------------- Definir contraseña ----------------
+    formularios.clave.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const a = $('clave-nueva').value, b = $('clave-confirma').value;
+      if (a.length < 8) { aviso('La contraseña debe tener al menos 8 caracteres.'); $('clave-nueva').focus(); return; }
+      if (a !== b) { aviso('Las dos contraseñas no coinciden. Escríbelas de nuevo.'); $('clave-confirma').select(); return; }
+      ocupado($('btn-clave'), true, 'Guardando…');
+      const { error } = await supabase.auth.updateUser({ password: a });
+      ocupado($('btn-clave'), false);
+      if (error) { aviso(traducirAuth(error)); return; }
+      history.replaceState(null, '', location.pathname);
+      aviso('Contraseña guardada.', 'ok');
+      await entrar();
+    });
+
+    // ---------------- Al abrir la página ----------------
+    const hash = new URLSearchParams((window.__hashInicial || '').replace(/^#/, ''));
+    const motivo = new URLSearchParams(location.search).get('motivo');
+
+    if (hash.get('error_description')) {
+      aviso(traducirAuth({ message: hash.get('error_description') }));
+      history.replaceState(null, '', location.pathname);
+      mostrar('login');
+    } else if (hash.get('type') === 'recovery' || hash.get('type') === 'invite') {
+      $('clave-titulo').textContent = hash.get('type') === 'invite' ? 'Bienvenido: define tu contraseña' : 'Define tu contraseña nueva';
+      // El cliente procesa el token del enlace; esperamos a que haya sesión
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { aviso('El enlace ya venció o ya se usó. Pide uno nuevo con "¿Olvidaste tu contraseña?".'); mostrar('login'); }
+      else mostrar('clave');
+    } else if (motivo && MENSAJE_ACCESO[motivo]) {
+      await supabase.auth.signOut();
+      aviso(MENSAJE_ACCESO[motivo]);
+      history.replaceState(null, '', location.pathname);
+      mostrar('login');
+    } else {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) await entrar();
+      else mostrar('login');
+    }
+  </script>
+</body>
+</html>

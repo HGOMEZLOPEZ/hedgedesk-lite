@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · HedgeDesk Lite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+</head>
+<body class="cargando">
+  <main id="contenido" class="contenido">
+    <div class="aviso aviso-info no-imprimir">
+      <i class="ti ti-info-circle" aria-hidden="true"></i>
+      <div>El dashboard completo (exposición, % cubierto, P&amp;L MTM y alertas) llega en la fase 6. Por ahora esta pantalla confirma tu sesión y lo que tu rol puede ver.</div>
+    </div>
+
+    <div class="rejilla" style="margin-bottom:16px">
+      <section class="tarjeta" aria-labelledby="t-sesion">
+        <h2 id="t-sesion">Tu sesión</h2>
+        <dl id="sesion" style="margin:0"></dl>
+      </section>
+      <section class="tarjeta" aria-labelledby="t-permisos">
+        <h2 id="t-permisos">Lo que puedes hacer</h2>
+        <ul id="permisos" style="margin:0;padding-left:18px"></ul>
+      </section>
+    </div>
+
+    <section class="tarjeta" aria-labelledby="t-datos">
+      <h2 id="t-datos">Datos visibles para ti</h2>
+      <p class="muted">Conteos leídos con tu sesión: Postgres filtra por tu empresa y tu acceso a HedgeDesk.</p>
+      <div class="rejilla" id="conteos" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from './assets/_layout.js';
+    import { ROLES, esc, puedeEscribir, esAdmin, mensajeError } from './assets/_supabase.js';
+
+    const ctx = await iniciarPagina({ pagina: 'dashboard', titulo: 'Dashboard' });
+    if (ctx) {
+      const { supabase } = ctx;
+
+      const filas = [
+        ['Usuario', ctx.perfil?.nombre || '—'],
+        ['Correo', ctx.user.email],
+        ['Rol en HedgeDesk', (ROLES[ctx.rol] ?? ctx.rol) + (ctx.esSuperadmin ? ' (por ser administrador general)' : '')],
+        ['Empresa', ctx.empresa?.nombre ?? '—'],
+      ];
+      document.getElementById('sesion').innerHTML = filas.map(([k, v]) =>
+        `<dt class="kpi-titulo">${esc(k)}</dt><dd style="margin:0 0 10px;font-weight:500">${esc(v)}</dd>`).join('');
+
+      const permisos = ['Consultar coberturas, precios, MTM, facturas, alertas e informes.'];
+      if (puedeEscribir(ctx.rol)) {
+        permisos.push('Capturar precios, coberturas, facturas y novedades (entran como pendientes).');
+        permisos.push('Aprobar o rechazar lo que capturen otros. Nunca lo que tú mismo creaste.');
+        permisos.push('Editar maestros y contratos de compra.');
+      }
+      if (esAdmin(ctx.rol)) permisos.push('Cambiar la configuración de la empresa (banda de efectividad, días de alerta, tolerancia de variación).');
+      if (ctx.esSuperadmin) permisos.push('Asignar y quitar accesos a otros usuarios (pantalla Usuarios, fase 7).');
+      if (!puedeEscribir(ctx.rol)) permisos.push('Tu rol es de solo lectura: no verás botones para crear ni aprobar.');
+      document.getElementById('permisos').innerHTML = permisos.map(p => `<li>${esc(p)}</li>`).join('');
+
+      const conteos = [
+        ['Posiciones vigentes', 'v_posicion_vigente', q => q],
+        ['Coberturas pendientes', 'cobertura', q => q.eq('status', 'pendiente')],
+        ['Facturas', 'factura', q => q],
+        ['Precios aprobados', 'precio_mercado', q => q.eq('status', 'aprobada')],
+      ];
+      const cont = document.getElementById('conteos');
+      const resultados = await Promise.all(conteos.map(async ([titulo, tabla, filtro]) => {
+        const { count, error } = await filtro(supabase.from(tabla).select('*', { count: 'exact', head: true }));
+        return { titulo, count, error };
+      }));
+      cont.innerHTML = resultados.map(r => `
+        <div class="tarjeta" style="box-shadow:none">
+          <div class="kpi-titulo">${esc(r.titulo)}</div>
+          ${r.error
+            ? `<div class="negativo" style="font-size:.9rem">${esc(mensajeError(r.error))}</div>`
+            : `<div class="kpi-valor">${r.count}</div>`}
+        </div>`).join('');
+    }
+  </script>
+</body>
+</html>
