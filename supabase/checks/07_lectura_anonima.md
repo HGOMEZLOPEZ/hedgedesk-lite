@@ -1,15 +1,15 @@
 # Check 07 · Lectura anónima del esquema hedge = 0 filas
 
-No se puede correr en el SQL Editor (ahí eres `postgres`). Se corre desde la consola del navegador (F12 → Console) en cualquier página, con la **anon key** del proyecto (Settings → API). La anon key es pública por diseño y es la misma para todas las herramientas de la plataforma; lo que protege es RLS + GRANT.
+No se puede correr en el SQL Editor (ahí eres `postgres`). Se corre desde la consola del navegador (F12 → Console) en cualquier página, con la llave pública del proyecto: la **publishable key** (`sb_publishable_...`, Settings → API Keys) o la **anon key** legada (`eyJ...`). Nunca la secret ni la service_role. La anon key es pública por diseño y es la misma para todas las herramientas de la plataforma; lo que protege es RLS + GRANT.
 
 Requisito: `hedge` ya agregado en Settings → API → Exposed schemas.
 
-Reemplaza `URL` y `KEY` y pega el bloque completo:
+Reemplaza `URL` (sin `/rest/v1/`) y `KEY` y pega el bloque completo. Solo se manda el header `apikey`: una publishable key no es un JWT y en `Authorization` daría un 401 falso que no prueba nada.
 
 ```js
 const URL = 'https://XXXXXXXX.supabase.co';
-const KEY = 'eyJ...anon...';
-const h = (extra = {}) => ({ apikey: KEY, Authorization: `Bearer ${KEY}`, 'Accept-Profile': 'hedge', ...extra });
+const KEY = 'sb_publishable_...';
+const h = (extra = {}) => ({ apikey: KEY, 'Accept-Profile': 'hedge', ...extra });
 const tablas = ['config','commodity','contraparte','contrato_compra','factura','precio_mercado',
                 'cobertura','novedad','transaccion_derivado','valoracion_mtm','v_posicion_vigente'];
 for (const t of tablas) {
