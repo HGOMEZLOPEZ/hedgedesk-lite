@@ -195,6 +195,7 @@ Desde la consola del navegador con la anon key, sin sesión y luego con cada rol
 
 - 26/11/2026 · Supabase inspeccionado con `supabase/checks/00_inventario.sql`, `00b`, `00c` y `00d` (solo lectura): Postgres 17.12, `public` vacío, plataforma `core` + herramienta `ppto` ya instaladas, app `hedge` ya registrada en `core.app` con roles `admin, operador, consultor`, una empresa (Santa Anita Nápoles, NIT por definir en core) y un usuario: Hermann, administrador general (por eso es `admin` en hedge sin fila en `acceso_app`).
 - Decisión de Hermann: HedgeDesk vive en el esquema `hedge` de la plataforma compartida y usa la identidad de `core` (`docs/fase0-diseno.md` §6).
-- Migraciones `001_hedge_base` a `008_hedge_seed` reescritas para `hedge`, con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `01`–`08`. Las versiones para `public` se retiraron sin haberse ejecutado. **Nada de `hedge` se ha corrido en Supabase**: Hermann sigue el orden de `supabase/checks/00_README.md` y devuelve la salida de cada check.
-- Verificación local: sin Postgres ni parser SQL disponible; solo revisión manual y barrido de referencias. La sintaxis y la semántica se validan al correr en Supabase.
+- Migraciones `001_hedge_base` a `008_hedge_seed` reescritas para `hedge`, con sus `.down.sql`, `supabase/seed_usuarios.sql` y checks `00e`, `01`–`08`. Las versiones para `public` se retiraron sin haberse ejecutado.
+- 07/12/2026 · Hermann corrió el prevuelo `00e` (18/18 ok) y las migraciones 001 a 008 en Supabase, sin errores. Checks pasados: 01 (RLS en las 10 tablas), 02 (ninguna política abierta), 03 (anon sin nada), 04 (todas con search_path), 05 (9 casos del motor cuadran) y 06 (conteos y MTM del seed exactos).
+- Pendiente de Fase 0: agregar `hedge` en Exposed schemas, check 07 (lectura anónima desde el navegador), crear usuarios operador y consultor, `seed_usuarios.sql` y check 08.
 - Frontend: sin iniciar. Fase 1 arranca cuando los checks pasen.
