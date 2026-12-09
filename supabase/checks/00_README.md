@@ -20,6 +20,9 @@ Todo se corre en el SQL Editor de Supabase, salvo el check 07, que se corre desd
 | 9 | Dashboard → Settings → API → Exposed schemas | Agregar `hedge` y guardar |
 | 10 | Authentication → Users → Add user | Crear el usuario operador y el consultor de prueba |
 | 11 | `seed_usuarios.sql` | Darles acceso a `hedge` (editar los correos antes) |
+| 12 | `migrations/009_hedge_alertas.sql` | Vista de alertas (fase 6) |
+| 13 | `migrations/010_hedge_usuarios.sql` | Nombres de usuarios y "por aprobar" sin lo propio (fase 7) |
+| 14 | `migrations/011_hedge_limpieza_operacion.sql` | **Solo al pasar a operación real:** respalda en `hedge_respaldo` y borra la operación de prueba |
 
 Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para deshacer todo: los `.down.sql` en orden inverso, de 008 a 001.
 
@@ -40,5 +43,8 @@ Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para 
 | `06_seed.sql` | Después del paso 8 | Conteos y MTM del archivo |
 | `07_lectura_anonima.md` | Después del paso 9 | Todo `permission denied`, nunca 200 |
 | `08_accesos.sql` | Después del paso 11 | Tú como admin, operador y consultor con su rol |
+| `09_alertas.sql` | Después de la migración 009 | Vista con security_invoker, sin acceso anon, alertas del día |
+| `10_usuarios.sql` | Después de la migración 010 | Función SECURITY DEFINER con search_path vacío, sin acceso anon |
+| `11_seguridad.sql` | Antes de producción (fase 8) | Columna `ok` en true en todas las filas. Escribe y deshace: no deja nada |
 
 Pégame la salida de cada uno.

@@ -1,0 +1,8 @@
+# Lo que NO se publica en Vercel: solo se sirven las pantallas, assets/ y tests/.
+supabase/
+docs/
+tools/
+CLAUDE.md
+PROMPT_INICIO.md
+README.md
+.gitignore
