@@ -18,7 +18,7 @@ const MENU = [
   { id: 'dashboard',  texto: 'Dashboard',  icono: 'ti-layout-dashboard', archivo: 'dashboard.html',  lista: true, principal: true },
   { id: 'precios',    texto: 'Precios',    icono: 'ti-chart-line',       archivo: 'precios.html',    lista: true, principal: true, pendientes: 'precio_mercado' },
   { id: 'coberturas', texto: 'Coberturas', icono: 'ti-shield-check',     archivo: 'coberturas.html', lista: true, principal: true, pendientes: 'cobertura' },
-  { id: 'mtm',        texto: 'MTM',        icono: 'ti-calculator',       archivo: 'mtm.html',        fase: 4, principal: true },
+  { id: 'mtm',        texto: 'MTM',        icono: 'ti-calculator',       archivo: 'mtm.html',        lista: true, principal: true },
   { id: 'facturas',   texto: 'Facturas',   icono: 'ti-file-invoice',     archivo: 'facturas.html',   fase: 5, principal: true, pendientes: 'factura' },
   { id: 'novedades',  texto: 'Novedades',  icono: 'ti-git-pull-request', archivo: 'novedades.html',  fase: 5, principal: true, pendientes: 'novedad' },
   { id: 'alertas',    texto: 'Alertas',    icono: 'ti-bell',             archivo: 'alertas.html',    fase: 6 },
