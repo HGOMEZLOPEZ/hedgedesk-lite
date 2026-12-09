@@ -177,3 +177,37 @@ Como la operación real todavía no empieza, el relleno solo toca datos de prueb
 4. ¿Aplica también a coberturas de precio contra contratos?
 5. Hoy una factura aprobada no se puede "anular". ¿Hace falta un estado `anulada` (con aprobación) para los casos de factura anulada o reemplazada, o basta con reasignar la cobertura y dejar la factura como está?
 6. ¿Te sirve la ventana de designación (desde/hasta) para que la app sugiera "operativa" o "redesignación", y redactar el `objetivo_riesgo` contra un grupo de pagos?
+
+## 8. Respuestas de Hermann (09/12/2026) y diseño ajustado
+
+| # | Respuesta | Consecuencia en el diseño |
+|---|---|---|
+| 1 | Sí, un forward se reparte entre varias facturas | Alternativa (b) confirmada |
+| 2 | Parcial o total, según el caso | La novedad lleva cantidad; vacío = todo lo de la fila origen |
+| 3 | Sí, y pasan ambos casos (la factura pagada no usó el forward, o lo usó en parte) | Ver 8.1: "cantidad usada en el pago" |
+| 4 | Pasa lo mismo con maíz, soya y torta contra contratos | Misma tabla con `partida_tipo = 'contrato'` |
+| 5 | Pidió recomendación | Ver 8.2: estado `anulada` con aprobación |
+| 6 | Pidió recomendación; las coberturas se prorrogan o anticipan según tesorería | Ver 8.3 |
+
+### 8.1 Reasignar después de pagada: cantidad usada en el pago
+Al registrar el pago de una factura con coberturas asignadas, la pantalla pregunta **cuánto de cada cobertura se usó en ese pago** (sugiere lo asignado, hasta el monto de la factura). Se guarda en la asignación (`cantidad_usada`, la fija el registro del pago).
+- La liquidación de la factura pagada usa `cantidad_usada`, no lo asignado.
+- Después del pago solo se puede reasignar `cantidad − cantidad_usada` (lo que quedó libre). Caso A: usada 0 → se mueve todo. Caso B: usada parcial → se mueve el resto.
+- Así el resultado del forward nunca se cuenta dos veces.
+
+### 8.2 Facturas anuladas (recomendación)
+Nuevo estado `anulada` para facturas **aprobadas y no pagadas**, con el mismo flujo: uno la marca con motivo (≥ 10 caracteres), otro lo aprueba, nadie aprueba lo suyo.
+- La base no deja aprobar la anulación si la factura todavía tiene coberturas asignadas: el mensaje dice cuáles y pide reasignarlas primero (o soltarlas a "sin asignar").
+- Una factura anulada sale de "por pagar", de las alertas y de la exposición; queda visible en el listado con su motivo.
+
+### 8.3 Prórrogas, anticipos y NIIF 9 (recomendación)
+NIIF 9 (párrafo 6.5.6) permite que el roll-over o la sustitución del instrumento **no** se trate como terminación cuando está previsto en el objetivo documentado de gestión de riesgo. Por eso:
+1. **Designar contra un grupo de pagos y un periodo amplio** (trimestre mejor que mes), no contra una factura.
+2. **Dejar escrito en el objetivo que la tesorería puede prorrogar o anticipar** el instrumento para alinearlo con la fecha real del pago. El asistente de `coberturas.html` trae una plantilla con esa frase, editable.
+3. **Ventana de designación** (`designacion_desde` / `designacion_hasta`) en la cobertura. Al reasignar:
+   - destino dentro de la ventana y del mismo riesgo → la app sugiere **operativa**;
+   - destino fuera de la ventana → advierte y el usuario elige: **operativa** (prórroga/anticipo previsto en la estrategia; motivo obligatorio) o **redesignación** (discontinúa y pide el objetivo nuevo).
+   - La elección y el motivo quedan en el expediente.
+4. Un roll-over aprobado puede ampliar la ventana (campo opcional en la novedad de roll-over).
+
+Esta es una recomendación de diseño, no una opinión contable: conviene que el contador o el revisor fiscal valide la redacción de la plantilla antes de usarla en real.
