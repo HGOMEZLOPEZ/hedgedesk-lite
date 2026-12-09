@@ -43,7 +43,7 @@
     .hoja dl { display: grid; grid-template-columns: 190px 1fr 190px 1fr; gap: 4px 12px; margin: 0; }
     .hoja dt { color: #5F5E5A; } .hoja dd { margin: 0; font-weight: 500; }
     .hoja .objetivo { background: #F4F7FA; border-left: 3px solid #1464A0; padding: 8px 12px; margin: 8px 0 0; white-space: pre-wrap; }
-    .hoja .resumen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+    .hoja .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
     .hoja .resumen div { border: 1px solid #d9e1ea; border-radius: 10px; padding: 8px 10px; }
     .hoja .resumen span { display: block; color: #5F5E5A; font-size: .72rem; }
     .hoja .resumen strong { font-size: 1rem; }
@@ -89,12 +89,16 @@
     import { iniciarPagina } from './assets/_layout.js';
     import { esc, fmtUSD, fmtCOP, fmtNum, fmtFecha, mensajeError, leerTodo } from './assets/_supabase.js';
     import { avisar, opciones } from './assets/_ui.js';
-    import { valorar, dec, sumar, restar, texto, comparar } from './assets/_mtm.js';
+    import { valorar, dec, sumar, restar, texto, comparar, TIPOS_NIIF9 } from './assets/_mtm.js';
 
     const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', fx_forward: 'Forward FX', opcion_call: 'Call', opcion_put: 'Put', collar: 'Collar' };
     const TIPO_TX = { apertura: 'Apertura', rollover_cierre: 'Cierre por roll-over', rollover_apertura: 'Apertura por roll-over', cierre: 'Cierre', ejercicio: 'Ejercicio', expiracion: 'Expiración', margin_call: 'Margin call', ajuste: 'Ajuste' };
     const TIPO_NOV = { rollover: 'Roll-over', cierre_anticipado: 'Cierre anticipado', ejercicio: 'Ejercicio', expiracion: 'Expiración', margin_call: 'Margin call', correccion: 'Corrección', otro: 'Otro' };
-    const NIIF = { flujo_efectivo: 'Flujo de efectivo', valor_razonable: 'Valor razonable', inversion_neta: 'Inversión neta' };
+    const NIIF = TIPOS_NIIF9;
+    const VIEJA = 'nic39-banda';
+    /** Parte que no va a ORI: inefectiva en flujo de efectivo, a resultados en el resto. */
+    const rotuloRes = (f) => f.regla === VIEJA ? 'inefectiva · regla anterior' : f.tipo === 'flujo_efectivo' ? 'inefectiva' : 'a resultados';
+    const esFlujo = (f) => f.regla === VIEJA || f.tipo === 'flujo_efectivo';
     const RIESGO = { precio_commodity: 'Precio del commodity', tipo_cambio: 'Tipo de cambio' };
     const CIERRES = ['rollover_cierre', 'cierre', 'ejercicio', 'expiracion'];
     const CERO = dec(0);
@@ -153,7 +157,8 @@
           guardadoPor.add(quien(v.created_by));
           return { codigo: k?.codigo ?? '—', c: st.com.get(k?.commodity_id), inst: v.tipo_instrumento, pos: v.posicion, cantidad: v.cantidad, ratio: v.ratio_cobertura_pct,
                    strike: v.strike, strike_2: v.strike_2, spot: v.precio_spot, trm: v.trm, mtm_usd: v.mtm_usd, mtm_cop: v.mtm_cop,
-                   ef: v.efectividad_pct, en_rango: v.en_rango, ori: v.ori_usd, inef: v.inefectivo_usd, banda: `${n2(v.umbral_min)}–${n2(v.umbral_max)}` };
+                   ef: v.efectividad_pct, en_rango: v.en_rango, ori: v.ori_usd, inef: v.inefectivo_usd, banda: `${n2(v.umbral_min)}–${n2(v.umbral_max)}`,
+                   tipo: v.tipo_cobertura_niif9 ?? k?.tipo_cobertura_niif9, regla: v.regla_particion };
         });
       } else {
         preliminar = true;
@@ -165,7 +170,7 @@
         const trm = fx() ? precio(fx().id) : null;
         filas = patas.map(p => {
           const c = st.com.get(p.commodity_id), pr = precio(p.commodity_id);
-          const f = { codigo: p.codigo, c, inst: p.tipo_instrumento, pos: p.posicion, cantidad: p.cantidad_vigente, ratio: p.ratio_cobertura_pct, strike: p.strike, strike_2: p.strike_2,
+          const f = { tipo: st.cob.find(x => x.id === p.cobertura_id)?.tipo_cobertura_niif9, codigo: p.codigo, c, inst: p.tipo_instrumento, pos: p.posicion, cantidad: p.cantidad_vigente, ratio: p.ratio_cobertura_pct, strike: p.strike, strike_2: p.strike_2,
                       spot: pr?.precio_spot ?? null, trm: trm?.precio_spot ?? null, ef: null, en_rango: null, ori: null, inef: null, banda: '—' };
           if (pr && trm && c) {
             try {
@@ -181,14 +186,15 @@
       const grupos = new Map();
       for (const f of filas) { const k = f.c?.nombre ?? 'Sin commodity'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(f); }
       const fueraBanda = filas.filter(f => f.en_rango === false).length;
+      const viejas = filas.filter(f => f.regla === VIEJA).length;
       const cuerpo = [...grupos].map(([nombre, l]) => l.map(f => `<tr>
-          <td>${esc(f.codigo)}</td><td>${esc(INSTR[f.inst] ?? f.inst)} ${esc(f.pos)}</td>
+          <td>${esc(f.codigo)}</td><td>${esc(INSTR[f.inst] ?? f.inst)} ${esc(f.pos)}<br><small>${esc(NIIF[f.tipo] ?? '—')}</small></td>
           <td class="num">${fmtNum(f.cantidad, 2)} ${esc(f.c?.unidad_fisica ?? '')}</td><td class="num">${n2(f.ratio)} %</td>
           <td class="num">${esc(cotiz(f.c, f.strike))}${f.strike_2 ? ' / ' + esc(cotiz(f.c, f.strike_2)) : ''}</td>
           <td class="num">${esc(cotiz(f.c, f.spot))}</td><td class="num">${f.trm ? esc(fmtCOP(f.trm, 2)) : '—'}</td>
           <td class="num">${f.error ? `<span class="neg">${esc(f.error)}</span>` : usd(f.mtm_usd)}</td><td class="num">${f.error ? '—' : cop(f.mtm_cop)}</td>
           <td class="num">${f.ef === null ? '—' : n2(f.ef) + ' %'} ${f.en_rango === false ? '<span class="marca mal">fuera</span>' : ''}</td>
-          <td class="num">${usd(f.ori)}</td><td class="num">${usd(f.inef)}</td></tr>`).join('')
+          <td class="num">${usd(f.ori)}</td><td class="num">${usd(f.inef)}${f.inef != null ? `<br><small>${esc(rotuloRes(f))}</small>` : ''}</td></tr>`).join('')
         + `<tr class="sub"><td colspan="7">Subtotal ${esc(nombre)}</td><td class="num">${usd(texto(suma(l, 'mtm_usd')))}</td><td class="num">${cop(texto(suma(l, 'mtm_cop')))}</td><td></td>
            <td class="num">${preliminar ? '—' : usd(texto(suma(l, 'ori')))}</td><td class="num">${preliminar ? '—' : usd(texto(suma(l, 'inef')))}</td></tr>`).join('');
       const tUSD = texto(suma(filas, 'mtm_usd')), tCOP = texto(suma(filas, 'mtm_cop'));
@@ -199,15 +205,17 @@
             <div><span>MTM total USD</span><strong>${usd(tUSD)}</strong></div>
             <div><span>MTM total COP</span><strong>${cop(tCOP)}</strong></div>
             <div><span>ORI (parte efectiva) USD</span><strong>${preliminar ? '—' : usd(texto(suma(filas, 'ori')))}</strong></div>
-            <div><span>Inefectiva a resultados USD</span><strong>${preliminar ? '—' : usd(texto(suma(filas, 'inef')))}</strong></div></div>
+            <div><span>Inefectiva (flujo de efectivo) USD</span><strong>${preliminar ? '—' : usd(texto(suma(filas.filter(esFlujo), 'inef')))}</strong></div>
+            <div><span>A resultados (valor razonable / no designada) USD</span><strong>${preliminar ? '—' : usd(texto(suma(filas.filter(f => !esFlujo(f)), 'inef')))}</strong></div></div>
+          ${viejas ? `<p><span class="marca prelim">REGLA ANTERIOR</span> ${viejas} de ${filas.length} posición(es) se valoraron con la regla anterior a NIIF 9 (banda NIC 39: dentro de la banda todo a ORI). Sus cifras guardadas no se modifican.</p>` : ''}
           <h2>Posiciones (${filas.length})</h2>
-          ${filas.length ? `<table><thead><tr><th>Cobertura</th><th>Instrumento</th><th class="num">Cantidad</th><th class="num">Ratio</th><th class="num">Strike</th><th class="num">Spot</th><th class="num">TRM</th><th class="num">MTM USD</th><th class="num">MTM COP</th><th class="num">Efectividad</th><th class="num">ORI USD</th><th class="num">Inefectiva USD</th></tr></thead>
+          ${filas.length ? `<table><thead><tr><th>Cobertura</th><th>Instrumento</th><th class="num">Cantidad</th><th class="num">Ratio</th><th class="num">Strike</th><th class="num">Spot</th><th class="num">TRM</th><th class="num">MTM USD</th><th class="num">MTM COP</th><th class="num">Efectividad acumulada</th><th class="num">ORI USD</th><th class="num">Inefectiva / a resultados USD</th></tr></thead>
             <tbody>${cuerpo}</tbody>
             <tfoot><tr><td colspan="7">Total</td><td class="num">${usd(tUSD)}</td><td class="num">${cop(tCOP)}</td><td></td><td class="num">${preliminar ? '—' : usd(texto(suma(filas, 'ori')))}</td><td class="num">${preliminar ? '—' : usd(texto(suma(filas, 'inef')))}</td></tr></tfoot></table>`
             : '<p>No hay posiciones vigentes en esa fecha.</p>'}
           <p class="nota">${preliminar
             ? 'Preliminar: calculado con las posiciones vigentes hoy y el último precio y TRM aprobados hasta la fecha de corte. Sin efectividad digitada no hay partición NIIF 9. Para un informe oficial guarda la valoración en MTM.'
-            : `Banda interna de efectividad ${filas[0]?.banda ?? ''} %. Dentro de la banda el MTM va completo a ORI; fuera de ella, solo la parte efectiva (MTM × efectividad) y el resto a resultados. ${fueraBanda ? `<strong>${fueraBanda} posición(es) fuera de banda.</strong>` : 'Todas dentro de la banda.'}`}
+            : `Partición NIIF 9. Efectividad acumulada desde la designación = |cambio del instrumento| ÷ |cambio de la partida cubierta| × 100. Flujo de efectivo: va a ORI el menor de los dos cambios ("lower of"); con efectividad mayor que 100 % el exceso es inefectivo y va a resultados. Valor razonable y no designadas: todo el MTM va a resultados. La banda ${filas[0]?.banda ?? ''} % es solo una alerta interna. ${fueraBanda ? `<strong>${fueraBanda} posición(es) fuera de la banda de alerta.</strong>` : 'Todas dentro de la banda de alerta.'}`}
             Cifras en valor intrínseco (sin valor tiempo, sin puntos forward ni descuento).</p>${firmas()}`;
     }
 
@@ -219,7 +227,7 @@
       const [rTx, rNov, rVal, rCt, rFa] = await Promise.all([
         supabase.from('transaccion_derivado').select('*').eq('cobertura_id', id).order('created_at'),
         supabase.from('novedad').select('*').eq('cobertura_id', id).order('created_at'),
-        leerTodo(() => supabase.from('valoracion_mtm').select('fecha_valoracion, transaccion_id, precio_spot, trm, mtm_usd, efectividad_pct, en_rango, umbral_min, umbral_max, ori_usd, inefectivo_usd, created_by').eq('cobertura_id', id).order('fecha_valoracion')),
+        leerTodo(() => supabase.from('valoracion_mtm').select('fecha_valoracion, transaccion_id, precio_spot, trm, mtm_usd, efectividad_pct, en_rango, umbral_min, umbral_max, ori_usd, inefectivo_usd, regla_particion, tipo_cobertura_niif9, created_by').eq('cobertura_id', id).order('fecha_valoracion')),
         k.contrato_id ? supabase.from('contrato_compra').select('numero_contrato, cantidad_total, fecha_inicio, fecha_fin').eq('id', k.contrato_id).maybeSingle() : Promise.resolve({ data: null }),
         k.factura_id ? supabase.from('factura').select('numero_factura, monto_usd, fecha_vencimiento').eq('id', k.factura_id).maybeSingle() : Promise.resolve({ data: null }),
       ]);
@@ -234,7 +242,8 @@
       // valoraciones por fecha (sumando patas)
       const porFecha = new Map();
       for (const v of rVal) {
-        const a = porFecha.get(v.fecha_valoracion) ?? { fecha: v.fecha_valoracion, spot: v.precio_spot, trm: v.trm, mtm: CERO, ori: CERO, inef: CERO, ef: v.efectividad_pct, en_rango: true, banda: `${n2(v.umbral_min)}–${n2(v.umbral_max)}`, por: v.created_by };
+        const a = porFecha.get(v.fecha_valoracion) ?? { fecha: v.fecha_valoracion, spot: v.precio_spot, trm: v.trm, mtm: CERO, ori: CERO, inef: CERO, ef: v.efectividad_pct, en_rango: true, banda: `${n2(v.umbral_min)}–${n2(v.umbral_max)}`, por: v.created_by, regla: v.regla_particion, tipo: v.tipo_cobertura_niif9 ?? k.tipo_cobertura_niif9 };
+        if (v.regla_particion === VIEJA) a.regla = VIEJA;
         a.mtm = sumar(a.mtm, v.mtm_usd); a.ori = sumar(a.ori, v.ori_usd); a.inef = sumar(a.inef, v.inefectivo_usd); a.en_rango = a.en_rango && v.en_rango;
         porFecha.set(v.fecha_valoracion, a);
       }
@@ -276,11 +285,15 @@
             <td>${esc(quien(n.created_by))}</td><td>${n.approved_by ? esc(quien(n.approved_by)) : '—'}</td></tr>`).join('')}</tbody></table>` : '<p>Sin novedades.</p>'}
 
           <h2>4 · Evaluación de efectividad (${hist.length} valoraciones guardadas)</h2>
-          ${hist.length ? `<table><thead><tr><th>Fecha</th><th class="num">Spot</th><th class="num">TRM</th><th class="num">MTM USD</th><th class="num">Efectividad</th><th>Banda</th><th class="num">ORI USD</th><th class="num">Inefectiva USD</th><th>Guardó</th></tr></thead>
+          ${hist.length ? `<table><thead><tr><th>Fecha</th><th class="num">Spot</th><th class="num">TRM</th><th class="num">MTM USD</th><th class="num">Efectividad acumulada</th><th>Banda de alerta</th><th class="num">ORI USD</th><th class="num">Inefectiva / a resultados USD</th><th>Guardó</th></tr></thead>
           <tbody>${hist.map(h => `<tr><td>${fmtFecha(h.fecha)}</td><td class="num">${esc(cotiz(c, h.spot))}</td><td class="num">${esc(fmtCOP(h.trm, 2))}</td><td class="num">${usd(texto(h.mtm))}</td>
             <td class="num">${n2(h.ef)} %</td><td>${h.banda} % ${h.en_rango ? '<span class="marca ok">dentro</span>' : '<span class="marca mal">fuera</span>'}</td>
-            <td class="num">${usd(texto(h.ori))}</td><td class="num">${usd(texto(h.inef))}</td><td>${esc(quien(h.por))}</td></tr>`).join('')}</tbody></table>
-          <p class="nota">Método Lite: dollar-offset digitado por el operador; MTM en valor intrínseco. La banda es interna de alerta (NIIF 9 no fija rango).</p>` : '<p>Todavía no hay valoraciones guardadas de esta cobertura.</p>'}
+            <td class="num">${usd(texto(h.ori))}</td><td class="num">${usd(texto(h.inef))}<br><small>${esc(rotuloRes(h))}</small></td><td>${esc(quien(h.por))}</td></tr>`).join('')}</tbody></table>
+          ${hist.some(h => h.regla === VIEJA) ? '<p><span class="marca prelim">REGLA ANTERIOR</span> Las valoraciones marcadas "regla anterior" se partieron con la banda NIC 39 (dentro de la banda todo a ORI); sus cifras guardadas no se modifican.</p>' : ''}
+          <p class="nota">Tipo de cobertura: <strong>${esc(NIIF[k.tipo_cobertura_niif9] ?? k.tipo_cobertura_niif9)}</strong>. ${k.tipo_cobertura_niif9 === 'flujo_efectivo'
+            ? 'Partición "lower of": va a ORI el menor entre el cambio acumulado del instrumento y el de la partida cubierta; el exceso es inefectivo.'
+            : 'Sin ORI: todo el cambio de valor del instrumento va a resultados.'}
+            Método Lite: efectividad acumulada desde la designación (dollar-offset) digitada por el operador; MTM en valor intrínseco. La banda es interna de alerta (NIIF 9 no fija rango).</p>` : '<p>Todavía no hay valoraciones guardadas de esta cobertura.</p>'}
 
           <h2>5 · Soportes adjuntos (${soportes.length})</h2>
           ${soportes.length ? `<table><thead><tr><th>Origen</th><th>Archivo</th></tr></thead><tbody>${soportes.map(([o, p]) => `<tr><td>${esc(o)}</td><td>${esc(p.split('/').pop())}</td></tr>`).join('')}</tbody></table>
@@ -346,7 +359,7 @@
           <p class="nota">Diferencia = USD × TRM aprobada del día de pago − COP efectivamente pagados. Positiva: se pagó menos que a la TRM del día (por la cobertura o por la negociación con el banco).</p>` : '<p>No se pagaron facturas en el período.</p>'}
 
           <h2>4 · MTM no realizado: apertura frente a cierre</h2>
-          <table><thead><tr><th>Corte</th><th>Fecha de la valoración guardada</th><th class="num">MTM USD</th><th class="num">ORI USD</th><th class="num">Inefectiva USD</th></tr></thead>
+          <table><thead><tr><th>Corte</th><th>Fecha de la valoración guardada</th><th class="num">MTM USD</th><th class="num">ORI USD</th><th class="num">Inefectiva / a resultados USD</th></tr></thead>
           <tbody>
             <tr><td>Apertura (última antes del ${fmtFecha(desde)})</td><td>${vi ? fmtFecha(vi.fecha) : 'Sin valoración previa'}</td><td class="num">${vi ? usd(texto(vi.mtm)) : '—'}</td><td class="num">${vi ? usd(texto(vi.ori)) : '—'}</td><td class="num">${vi ? usd(texto(vi.inef)) : '—'}</td></tr>
             <tr><td>Cierre (última hasta el ${fmtFecha(hasta)})</td><td>${vf ? fmtFecha(vf.fecha) : 'Sin valoración'}</td><td class="num">${vf ? usd(texto(vf.mtm)) : '—'}</td><td class="num">${vf ? usd(texto(vf.ori)) : '—'}</td><td class="num">${vf ? usd(texto(vf.inef)) : '—'}</td></tr>

@@ -23,6 +23,7 @@ Todo se corre en el SQL Editor de Supabase, salvo el check 07, que se corre desd
 | 12 | `migrations/009_hedge_alertas.sql` | Vista de alertas (fase 6) |
 | 13 | `migrations/010_hedge_usuarios.sql` | Nombres de usuarios y "por aprobar" sin lo propio (fase 7) |
 | 14 | `migrations/011_hedge_limpieza_operacion.sql` | **Solo al pasar a operación real:** respalda en `hedge_respaldo` y borra la operación de prueba |
+| 15 | `migrations/012_hedge_particion_niif9.sql` | Partición NIIF 9 ("lower of" en flujo de efectivo; valor razonable a resultados). Después: checks 05 y 11 |
 
 Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para deshacer todo: los `.down.sql` en orden inverso, de 008 a 001.
 
@@ -39,7 +40,7 @@ Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para 
 | `02_politicas.sql` | Después del paso 7 | Ninguna política abierta; comandos por tabla según el archivo |
 | `03_grants.sql` | Después del paso 6 | anon sin nada; authenticated según la matriz del archivo |
 | `04_funciones.sql` | Después del paso 5 | Ninguna función sin `search_path` |
-| `05_motor_casos.sql` | Después del paso 4 | Columna `cuadra` en true en todas las filas |
+| `05_motor_casos.sql` (requiere 012) | Después del paso 4 | Columna `cuadra` en true en todas las filas |
 | `06_seed.sql` | Después del paso 8 | Conteos y MTM del archivo |
 | `07_lectura_anonima.md` | Después del paso 9 | Todo `permission denied`, nunca 200 |
 | `08_accesos.sql` | Después del paso 11 | Tú como admin, operador y consultor con su rol |

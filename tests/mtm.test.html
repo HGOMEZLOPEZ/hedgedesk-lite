@@ -65,10 +65,16 @@
       { spot: 4185, trm: 4185, tipo_commodity: 'divisa', factor_a_usd: null }),
       { delta_cot: '-5', mtm_cop: '-10500000.00', mtm_usd: '-2508.96' });
 
-    // 3 · Efectividad 78.3 %, mtm 100,000, banda 80–125
-    caso('3 · Partición ORI / inefectiva', () => particionNiif9(
-      { mtm_usd: 100000, efectividad_pct: 78.3, umbral_min: 80, umbral_max: 125 }),
-      { en_rango: false, ori_usd: '78300.00', inefectivo_usd: '21700.00' });
+    // 3 · Partición NIIF 9 ("lower of" en flujo de efectivo; todo a resultados en valor razonable)
+    const part = (mtm, ef, tipo) => () => particionNiif9({ mtm_usd: mtm, efectividad_pct: ef, tipo_cobertura_niif9: tipo, umbral_min: 80, umbral_max: 125 });
+    caso('3a · Flujo, 78.3 % (cubre menos): todo a ORI', part(10000, 78.3, 'flujo_efectivo'), { en_rango: false, ori_usd: '10000.00', inefectivo_usd: '0.00' });
+    caso('3b · Flujo, 100 %', part(10000, 100, 'flujo_efectivo'), { en_rango: true, ori_usd: '10000.00', inefectivo_usd: '0.00' });
+    caso('3c · Flujo, 110 % (sobrecobertura)', part(10000, 110, 'flujo_efectivo'), { en_rango: true, ori_usd: '9090.91', inefectivo_usd: '909.09' });
+    caso('3d · Flujo, 130 % (fuera de banda)', part(10000, 130, 'flujo_efectivo'), { en_rango: false, ori_usd: '7692.31', inefectivo_usd: '2307.69' });
+    caso('3e · Flujo, MTM negativo 125 %', part(-10000, 125, 'flujo_efectivo'), { en_rango: true, ori_usd: '-8000.00', inefectivo_usd: '-2000.00' });
+    caso('3f · Valor razonable, 95 %', part(10000, 95, 'valor_razonable'), { ori_usd: '0.00', inefectivo_usd: '10000.00' });
+    caso('3g · Efectividad 0: rechazada', part(10000, 0, 'flujo_efectivo'), { error: 'error:mayor que cero' });
+    caso('3h · No designada: todo a resultados', part('-1234.56', 100, 'no_designada'), { ori_usd: '0.00', inefectivo_usd: '-1234.56' });
 
     // 4 · Put comprada strike 480
     caso('4a · Put comprada, spot 500', () => valorar(
@@ -98,14 +104,17 @@
     caso('7b · Redondeo 0.005 → 0.01', () => ({ v: texto(redondear('0.005', 2)) }), { v: '0.01' });
     caso('7c · Redondeo −0.005 → −0.01', () => ({ v: texto(redondear('-0.005', 2)) }), { v: '-0.01' });
     caso('7d · División 10,500,000 / 4,185', () => ({ v: texto(dividir('10500000', '4185', 2)) }), { v: '2508.96' });
-    caso('7e · Dentro de banda: todo a ORI', () => particionNiif9(
-      { mtm_usd: '-1234.56', efectividad_pct: 95, umbral_min: 80, umbral_max: 125 }),
-      { en_rango: true, ori_usd: '-1234.56', inefectivo_usd: '0.00' });
+    caso('7e · Flujo 333.33 %: redondeo del lower of', () => particionNiif9(
+      { mtm_usd: '0.05', efectividad_pct: '333.33', tipo_cobertura_niif9: 'flujo_efectivo', umbral_min: 80, umbral_max: 125 }),
+      { ori_usd: '0.02', inefectivo_usd: '0.03' });
 
     // Errores claros
     caso('8a · Collar sin strike_2', () => valorar(
       { tipo_instrumento: 'collar', posicion: 'Long', strike: 460, cantidad: 1, ratio_cobertura_pct: 100 }, agri(470)),
       { error: 'error:strike_2' });
+    caso('8c · Tipo NIIF 9 desconocido', () => particionNiif9(
+      { mtm_usd: 1, efectividad_pct: 100, tipo_cobertura_niif9: 'otro', umbral_min: 80, umbral_max: 125 }),
+      { error: 'error:no válido' });
     caso('8b · Spot con coma decimal', () => valorar(
       { tipo_instrumento: 'futuro', posicion: 'Long', strike: 1, cantidad: 1, ratio_cobertura_pct: 100 }, agri('1358,5')),
       { error: 'error:punto como separador' });

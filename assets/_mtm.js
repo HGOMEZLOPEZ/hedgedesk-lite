@@ -1,7 +1,7 @@
 // ============================================================
 // HedgeDesk Lite · Motor de valoración (funciones puras)
 // Espejo exacto de hedge.fn_resultado_intrinseco (migración 004) y de la
-// partición ORI/inefectiva de hedge.fn_valoracion_validar (migración 005).
+// partición NIIF 9 de hedge.fn_particion_niif9 (migración 012), que usa el trigger.
 // El trigger verifica cada guardado contra SQL: si cambias algo aquí,
 // cámbialo allá y corre tests/mtm.test.html y supabase/checks/05.
 //
@@ -14,7 +14,15 @@
 // ============================================================
 
 export const METODO_CALCULO = 'intrinseco';
-export const VERSION_MOTOR = 'lite-intrinseco-1';
+export const VERSION_MOTOR = 'lite-intrinseco-2';
+// Regla de partición ORI / resultados que fija el trigger en valoracion_mtm.regla_particion.
+// 'nic39-banda' = regla anterior (dentro de banda todo a ORI); solo la llevan valoraciones viejas.
+export const REGLA_PARTICION = 'niif9-lower-of';
+export const TIPOS_NIIF9 = {
+  flujo_efectivo: 'Flujo de efectivo',
+  valor_razonable: 'Valor razonable',
+  no_designada: 'No designada',
+};
 
 export const INSTRUMENTOS = ['futuro', 'forward', 'swap', 'fx_forward', 'opcion_call', 'opcion_put', 'collar'];
 
@@ -168,19 +176,31 @@ export function valorar(posicion, mercado) {
 }
 
 /**
- * Partición ORI / inefectiva según la banda interna de alerta (hedge.config).
- * Fuera de banda: ori = round2(mtm × efectividad / 100); inefectivo = mtm − ori.
+ * Partición NIIF 9 (espejo de hedge.fn_particion_niif9, migración 012).
+ * efectividad_pct = |cambio acumulado del instrumento| / |cambio acumulado de la partida| × 100,
+ * ambos desde la designación; debe ser > 0.
+ *   flujo_efectivo ("lower of"): ef ≤ 100 → ori = mtm; ef > 100 → ori = round2(mtm × 100 / ef)
+ *   valor_razonable, no_designada: ori = 0; todo el MTM va a resultados
+ *   inefectivo_usd = mtm − ori (en valor razonable / no designada se rotula "a resultados")
+ * La banda de hedge.config es solo alerta interna: en_rango no interviene en el cálculo.
  */
-export function particionNiif9({ mtm_usd, efectividad_pct, umbral_min, umbral_max }) {
-  const mtm = dec(mtm_usd, 'el MTM en USD');
+export function particionNiif9({ mtm_usd, efectividad_pct, tipo_cobertura_niif9, umbral_min, umbral_max }) {
+  const mtm = redondear(dec(mtm_usd, 'el MTM en USD'), 2);
   const ef = dec(efectividad_pct, 'la efectividad');
-  if (ef.n < 0n) throw new Error('La efectividad no puede ser negativa.');
+  if (ef.n <= 0n) throw new Error('La efectividad debe ser mayor que cero: es el cambio acumulado del instrumento sobre el de la partida cubierta, en porcentaje.');
+  if (!TIPOS_NIIF9[tipo_cobertura_niif9]) {
+    throw new Error(`Tipo de cobertura NIIF 9 "${tipo_cobertura_niif9 ?? ''}" no válido: debe ser ${Object.keys(TIPOS_NIIF9).join(', ')}.`);
+  }
   const enRango = comparar(ef, dec(umbral_min, 'el umbral mínimo')) >= 0
                && comparar(ef, dec(umbral_max, 'el umbral máximo')) <= 0;
-  const ori = enRango ? redondear(mtm, 2) : redondear(dividirEntre100(multiplicar(mtm, ef)), 2);
+  let ori;
+  if (tipo_cobertura_niif9 !== 'flujo_efectivo') ori = { n: 0n, s: 2 };
+  else if (comparar(ef, 100) <= 0) ori = mtm;
+  else ori = dividir(multiplicar(mtm, 100), ef, 2);
   return {
     en_rango: enRango,
     ori_usd: texto(ori, 2),
     inefectivo_usd: texto(restar(mtm, ori), 2),
+    regla_particion: REGLA_PARTICION,
   };
 }
