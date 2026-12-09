@@ -140,7 +140,7 @@
           leerTodo(() => supabase.from('v_posicion_vigente').select('*')),
           leerTodo(() => supabase.from('novedad').select('*').order('created_at', { ascending: false })),
           leerTodo(() => supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).gte('fecha', desde).order('fecha', { ascending: false })),
-          supabase.schema('core').from('perfil').select('id, nombre, email'),
+          supabase.rpc('usuarios_empresa'),
         ]);
         Object.assign(st, { com, cob, patas, nov });
         st.precios = new Map();

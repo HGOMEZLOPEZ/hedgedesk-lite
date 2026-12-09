@@ -141,7 +141,7 @@
         supabase.from('config').select('umbral_niif9_min, umbral_niif9_max').maybeSingle(),
         leerTodo(() => supabase.from('v_posicion_vigente').select('*').order('codigo').order('fecha_valor')),
         leerTodo(() => supabase.from('valoracion_mtm').select('id, transaccion_id, cobertura_id, fecha_valoracion, tipo_instrumento, posicion, precio_spot, trm, strike, strike_2, cantidad, ratio_cobertura_pct, delta_cot, mtm_usd, mtm_cop, efectividad_pct, en_rango, ori_usd, inefectivo_usd, umbral_min, umbral_max, created_by, created_at').order('fecha_valoracion', { ascending: false }).order('id')),
-        supabase.schema('core').from('perfil').select('id, nombre, email'),
+        supabase.rpc('usuarios_empresa'),
       ]);
       if (cfg.error) throw cfg.error;
       if (!cfg.data) throw new Error('Falta la configuración de HedgeDesk (banda de efectividad). Pídele al administrador que la revise en Maestros → Configuración.');

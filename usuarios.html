@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usuarios · HedgeDesk Lite</title>
+  <script src="assets/_tema.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+  <style>
+    .pila { display: grid; gap: 18px; }
+    .kpis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    .kpi { padding: 16px 18px; }
+    .pasos { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; font-size: .88rem; }
+    .pasos code { font-size: .82rem; }
+    .fila-propia td { background: var(--c-acento-suave); }
+    .apps { font-size: .78rem; color: var(--c-suave); }
+  </style>
+</head>
+<body class="cargando">
+  <main id="contenido" class="contenido">
+    <div class="pila">
+      <div class="kpis">
+        <div class="tarjeta kpi aparecer" style="--i:0"><span class="kpi-titulo">Con acceso a HedgeDesk</span><div class="kpi-valor" id="k-acceso"><span class="esqueleto" style="width:40px"></span></div></div>
+        <div class="tarjeta kpi aparecer" style="--i:1"><span class="kpi-titulo">Administradores</span><div class="kpi-valor" id="k-admin"><span class="esqueleto" style="width:40px"></span></div></div>
+        <div class="tarjeta kpi aparecer" style="--i:2"><span class="kpi-titulo">Operadores</span><div class="kpi-valor" id="k-oper"><span class="esqueleto" style="width:40px"></span></div></div>
+        <div class="tarjeta kpi aparecer" style="--i:3"><span class="kpi-titulo">Consultores</span><div class="kpi-valor" id="k-cons"><span class="esqueleto" style="width:40px"></span></div></div>
+      </div>
+
+      <section class="tarjeta aparecer" style="--i:4" aria-labelledby="t-lista">
+        <div class="tarjeta-cabeza"><h2 id="t-lista">Usuarios de la empresa</h2><span class="etiqueta" id="n-lista">…</span></div>
+        <div class="tabla-wrap">
+          <table class="tabla">
+            <caption class="sr-only">Usuarios de la plataforma en tu empresa y su rol en HedgeDesk</caption>
+            <thead><tr><th>Usuario</th><th>Rol en HedgeDesk</th><th>Otras herramientas</th><th>Plataforma</th><th class="num">Acciones</th></tr></thead>
+            <tbody id="filas"><tr><td colspan="5"><span class="esqueleto esqueleto-bloque"></span></td></tr></tbody>
+          </table>
+        </div>
+        <p class="muted" style="font-size:.78rem;margin:12px 0 0">Los permisos los imponen las funciones de la plataforma (<code>core</code>): solo el administrador general asigna, quita o bloquea, y nadie cambia sus propios permisos. Bloquear a un usuario le cierra <strong>todas</strong> las herramientas de la plataforma, no solo HedgeDesk.</p>
+      </section>
+
+      <section class="tarjeta aparecer" style="--i:5" aria-labelledby="t-nuevo">
+        <div class="tarjeta-cabeza"><h2 id="t-nuevo">Agregar un usuario nuevo</h2></div>
+        <ol class="pasos">
+          <li>En Supabase: <strong>Authentication → Users → Add user → Create new user</strong>. Escribe el correo, una contraseña temporal cualquiera y marca <em>Auto Confirm User</em>. No uses "Send invitation": ese correo lleva a otra herramienta de la plataforma.</li>
+          <li>Vuelve aquí y pulsa <strong>Actualizar</strong>: el usuario aparece sin acceso. Usa <strong>Asignar rol</strong>.</li>
+          <li>Pulsa <strong>Enviar enlace</strong>: le llega un correo para definir su contraseña que abre HedgeDesk.</li>
+        </ol>
+        <div style="margin-top:12px"><button type="button" class="btn btn-secundario btn-chico" id="btn-recargar"><i class="ti ti-refresh" aria-hidden="true"></i>Actualizar</button></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from './assets/_layout.js';
+    import { esc, mensajeError, rutaApp } from './assets/_supabase.js';
+    import { avisar, dialogo, confirmar, opciones } from './assets/_ui.js';
+
+    const ROL = { admin: 'Administrador', operador: 'Operador', consultor: 'Consultor' };
+    const APP = 'hedge';
+    let ctx, roles = ['admin', 'operador', 'consultor'], usuarios = [], apps = new Map();
+
+    async function cargar() {
+      const core = ctx.supabase.schema('core');
+      const [rPer, rAcc, rApp] = await Promise.all([
+        core.from('perfil').select('id, email, nombre, activo, es_superadmin, empresa_id, created_at').order('nombre'),
+        core.from('acceso_app').select('usuario_id, app_codigo, rol, activo'),
+        core.from('app').select('codigo, nombre, roles'),
+      ]);
+      const e = rPer.error || rAcc.error;
+      if (e) {
+        document.getElementById('filas').innerHTML = `<tr><td colspan="5" class="error-tarjeta">${esc(mensajeError(e, 'No se pudieron leer los usuarios'))}</td></tr>`;
+        return;
+      }
+      if (!rApp.error) {
+        for (const a of rApp.data) apps.set(a.codigo, a.nombre);
+        const h = rApp.data.find(a => a.codigo === APP); if (h?.roles?.length) roles = h.roles;
+      }
+      const acc = new Map();
+      for (const a of rAcc.data) { if (!acc.has(a.usuario_id)) acc.set(a.usuario_id, []); acc.get(a.usuario_id).push(a); }
+      usuarios = rPer.data
+        .filter(p => !p.empresa_id || p.empresa_id === ctx.perfil.empresa_id)
+        .map(p => {
+          const lista = acc.get(p.id) ?? [];
+          const h = lista.find(a => a.app_codigo === APP);
+          const rol = p.es_superadmin ? 'admin' : (h?.activo ? h.rol : null);
+          return { ...p, rol, accesoInactivo: h && !h.activo, otras: lista.filter(a => a.app_codigo !== APP && a.activo) };
+        });
+      pintar();
+    }
+
+    function pintar() {
+      const con = usuarios.filter(u => u.rol && u.activo);
+      document.getElementById('k-acceso').textContent = con.length;
+      document.getElementById('k-admin').textContent = con.filter(u => u.rol === 'admin').length;
+      document.getElementById('k-oper').textContent = con.filter(u => u.rol === 'operador').length;
+      document.getElementById('k-cons').textContent = con.filter(u => u.rol === 'consultor').length;
+      document.getElementById('n-lista').textContent = `${usuarios.length} en la plataforma`;
+      document.getElementById('filas').innerHTML = usuarios.map((u, i) => {
+        const propio = u.id === ctx.user.id;
+        const rolTxt = u.es_superadmin ? `<span class="etiqueta etiqueta-aprobada">Administrador</span> <span class="apps">por ser administrador general</span>`
+          : u.rol ? `<span class="etiqueta ${u.rol === 'admin' ? 'etiqueta-aprobada' : ''}">${esc(ROL[u.rol] ?? u.rol)}</span>`
+          : `<span class="muted">Sin acceso${u.accesoInactivo ? ' (quitado)' : ''}</span>`;
+        const otras = u.es_superadmin ? '<span class="apps">Todas</span>' : u.otras.length
+          ? `<span class="apps">${u.otras.map(a => esc((apps.get(a.app_codigo) ?? a.app_codigo) + ': ' + a.rol)).join('<br>')}</span>` : '<span class="apps">—</span>';
+        const estado = u.activo ? '<span class="etiqueta etiqueta-aprobada">Activo</span>' : '<span class="etiqueta etiqueta-rechazada">Bloqueado</span>';
+        let acciones;
+        if (propio) acciones = '<span class="muted" style="font-size:.8rem">Tu usuario: no puedes cambiar tus propios permisos</span>';
+        else if (u.es_superadmin) acciones = '<span class="muted" style="font-size:.8rem">Administrador general: se gestiona en el SQL Editor</span>';
+        else acciones = `<div class="acciones-fila">
+            <button type="button" class="btn btn-secundario btn-chico" data-acc="rol" data-i="${i}">${u.rol ? 'Cambiar rol' : 'Asignar rol'}</button>
+            ${u.rol ? `<button type="button" class="btn btn-secundario btn-chico" data-acc="quitar" data-i="${i}">Quitar acceso</button>` : ''}
+            <button type="button" class="btn btn-secundario btn-chico" data-acc="activo" data-i="${i}">${u.activo ? 'Bloquear' : 'Activar'}</button>
+            <button type="button" class="btn btn-secundario btn-chico" data-acc="enlace" data-i="${i}" title="Correo para definir o recuperar la contraseña">Enviar enlace</button>
+          </div>`;
+        return `<tr class="${propio ? 'fila-propia' : ''} fila-aparecer" style="--i:${i}">
+          <td><strong>${esc(u.nombre || u.email)}</strong>${propio ? ' <span class="etiqueta">Tú</span>' : ''}<br><span class="apps">${esc(u.email)} · desde ${u.created_at ? new Date(u.created_at).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</span></td>
+          <td>${rolTxt}</td><td>${otras}</td><td>${estado}</td><td class="num">${acciones}</td></tr>`;
+      }).join('') || '<tr><td colspan="5" class="vacio">No hay usuarios en la empresa.</td></tr>';
+    }
+
+    // Llama una función de core y muestra su respuesta textual
+    async function rpcCore(fn, args) {
+      const { data, error } = await ctx.supabase.schema('core').rpc(fn, args);
+      if (error) throw new Error(error.message);
+      return data;
+    }
+
+    async function accion(acc, u) {
+      try {
+        if (acc === 'rol') {
+          const r = await dialogo({
+            titulo: `${u.rol ? 'Cambiar' : 'Asignar'} rol en HedgeDesk`,
+            contenido: `<p style="margin-top:0">${esc(u.nombre || u.email)} · ${esc(u.email)}</p>
+              <div class="campo"><label for="f-rol">Rol</label><select id="f-rol" name="rol">${opciones(roles.map(r => [r, ROL[r] ?? r]), u.rol ?? 'consultor')}</select>
+              <span class="ayuda">Administrador: todo, incluida la configuración. Operador: captura y aprueba lo de otros. Consultor: solo lectura.</span></div>`,
+            acciones: [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar rol', valor: 'ok', clase: 'btn-primario', enviar: true }],
+            alEnviar: async (form) => {
+              const rol = form.elements.rol.value;
+              if (rol === u.rol) { form.mostrarError('Ya tiene ese rol.'); return false; }
+              avisar(await rpcCore('asignar_acceso', { p_email: u.email, p_app: APP, p_rol: rol }));
+              return true;
+            },
+          });
+          if (!r) return;
+        } else if (acc === 'quitar') {
+          if (!await confirmar('Quitar acceso a HedgeDesk', `<p><strong>${esc(u.nombre || u.email)}</strong> dejará de ver HedgeDesk de inmediato. Sus registros y aprobaciones se conservan. Puedes volver a asignarle un rol después.</p>`, { textoSi: 'Quitar acceso', peligro: true })) return;
+          avisar(await rpcCore('quitar_acceso', { p_email: u.email, p_app: APP }));
+        } else if (acc === 'activo') {
+          const bloquear = u.activo;
+          if (!await confirmar(bloquear ? 'Bloquear usuario' : 'Activar usuario', bloquear
+            ? `<p><strong>${esc(u.nombre || u.email)}</strong> no podrá entrar a <strong>ninguna herramienta de la plataforma</strong> (HedgeDesk y las demás). Sus registros se conservan.</p>`
+            : `<p><strong>${esc(u.nombre || u.email)}</strong> podrá volver a entrar a las herramientas donde tenga acceso.</p>`,
+            { textoSi: bloquear ? 'Bloquear' : 'Activar', peligro: bloquear })) return;
+          avisar(await rpcCore('activar_usuario', { p_email: u.email, p_activo: !bloquear }));
+        } else if (acc === 'enlace') {
+          if (!await confirmar('Enviar enlace de contraseña', `<p>Se enviará a <strong>${esc(u.email)}</strong> un correo para definir su contraseña. El enlace abre HedgeDesk y vence en una hora.</p><p class="muted" style="font-size:.84rem">Supabase limita los correos que envía por hora; si no llega, espera un rato antes de repetir.</p>`, { textoSi: 'Enviar correo' })) return;
+          const { error } = await ctx.supabase.auth.resetPasswordForEmail(u.email, { redirectTo: location.origin + rutaApp('index.html') });
+          if (error) throw new Error(/rate|seconds/i.test(error.message) ? 'Supabase no deja enviar otro correo todavía (límite por hora). Intenta más tarde.' : error.message);
+          avisar(`Enlace enviado a ${u.email}.`);
+          return;
+        }
+        await cargar();
+      } catch (e) {
+        avisar(e.message, 'error', 7000);
+        await cargar();
+      }
+    }
+
+    ctx = await iniciarPagina({ pagina: 'usuarios', titulo: 'Usuarios' });
+    if (ctx && !ctx.esSuperadmin) {
+      document.getElementById('contenido').innerHTML = `<div class="aviso aviso-info" role="alert"><i class="ti ti-lock" aria-hidden="true"></i>
+        <div>Solo el administrador general de la plataforma gestiona usuarios. <a href="${rutaApp('dashboard.html')}">Volver al dashboard</a>.</div></div>`;
+      ctx = null;
+    }
+    if (ctx) {
+      document.getElementById('filas').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-acc]'); if (!b) return;
+        accion(b.dataset.acc, usuarios[+b.dataset.i]);
+      });
+      document.getElementById('btn-recargar').addEventListener('click', async () => { await cargar(); avisar('Lista actualizada.'); });
+      await cargar();
+    }
+  </script>
+</body>
+</html>

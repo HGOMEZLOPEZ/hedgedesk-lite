@@ -146,7 +146,7 @@
           leerTodo(() => supabase.from('transaccion_derivado').select('id, cobertura_id, tipo, fecha_valor, posicion, cantidad, strike, strike_2, precio_liquidacion, resultado_realizado_usd, monto_usd').order('fecha_valor').order('created_at')),
           leerTodo(() => supabase.from('v_posicion_vigente').select('*')),
           leerTodo(() => supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).gte('fecha', desde).order('fecha', { ascending: false })),
-          supabase.schema('core').from('perfil').select('id, nombre, email'),
+          supabase.rpc('usuarios_empresa'),
         ]);
         Object.assign(st, { com, cps, contratos: cts, fac, cob, tx, patas });
         st.precios = new Map();

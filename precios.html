@@ -144,7 +144,7 @@
           leerTodo(() => supabase.from('precio_mercado').select('id, commodity_id, fecha, precio_spot, approved_by').eq('status', 'aprobada').gte('fecha', desde).order('fecha', { ascending: false })),
           leerTodo(() => supabase.from('precio_mercado').select('*').eq('status', 'pendiente').order('fecha', { ascending: false }).order('created_at')),
           supabase.from('config').select('variacion_precio_max_pct').maybeSingle(),
-          supabase.schema('core').from('perfil').select('id, nombre, email'),
+          supabase.rpc('usuarios_empresa'),
         ]);
         st.commodities = com; st.aprobados = apr; st.pendientes = pend;
         st.tolerancia = Number(cfg.data?.variacion_precio_max_pct ?? 5);

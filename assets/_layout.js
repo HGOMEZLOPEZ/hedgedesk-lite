@@ -23,9 +23,9 @@ const MENU = [
   { id: 'facturas',   texto: 'Facturas',   icono: 'ti-file-invoice',     archivo: 'facturas.html',   lista: true, principal: true, pendientes: 'factura' },
   { id: 'novedades',  texto: 'Novedades',  icono: 'ti-git-pull-request', archivo: 'novedades.html',  lista: true, principal: true, pendientes: 'novedad' },
   { id: 'alertas',    texto: 'Alertas',    icono: 'ti-bell',             archivo: 'alertas.html',    lista: true },
-  { id: 'informes',   texto: 'Informes',   icono: 'ti-printer',          archivo: 'informes.html',   fase: 7 },
+  { id: 'informes',   texto: 'Informes',   icono: 'ti-printer',          archivo: 'informes.html',   lista: true },
   { id: 'maestros',   texto: 'Maestros',   icono: 'ti-database',         archivo: 'maestros.html',   lista: true },
-  { id: 'usuarios',   texto: 'Usuarios',   icono: 'ti-users',            archivo: 'usuarios.html',   fase: 7, soloSuperadmin: true },
+  { id: 'usuarios',   texto: 'Usuarios',   icono: 'ti-users',            archivo: 'usuarios.html',   lista: true, soloSuperadmin: true },
 ];
 
 /**
