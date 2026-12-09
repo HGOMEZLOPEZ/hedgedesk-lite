@@ -424,7 +424,7 @@
       }[tipo];
       const nombre = def.nombre(def.reg);
       const ok = await confirmar(`Borrar ${nombre}`,
-        `<p>Vas a borrar ${def.ent} <strong>${esc(nombre)}</strong>. No se puede deshacer.</p><p class="muted">Si tiene registros asociados, la base de datos no lo dejará borrar; en ese caso desactívalo.</p>`,
+        `<p>Vas a borrar ${def.ent} <strong>${esc(nombre)}</strong>: no se puede deshacer.</p><p class="muted">Si tiene registros asociados, la base de datos no lo dejará borrar; en ese caso desactívalo.</p>`,
         { textoSi: 'Borrar', peligro: true, icono: 'ti-trash' });
       if (!ok) return;
       const { error } = await supabase.from(def.tabla).delete().eq('id', id);

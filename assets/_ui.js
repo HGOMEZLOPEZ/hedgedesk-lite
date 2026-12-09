@@ -85,12 +85,14 @@ export function dialogo({ titulo, contenido = '', acciones = [], ancho = 520, al
         const botones = d.querySelectorAll('.dialogo-pie button');
         botones.forEach(b => b.disabled = true);
         const textoOriginal = boton.innerHTML;
-        boton.innerHTML = '<i class="ti ti-loader-2 girando" aria-hidden="true"></i>Guardando…';
+        const guardando = '<i class="ti ti-loader-2 girando" aria-hidden="true"></i>Guardando…';
+        boton.innerHTML = guardando;
         let ok;
         try { ok = await alEnviar(form, accion.valor); }
         catch (err) { form.mostrarError(err.message ?? String(err)); ok = false; }
         botones.forEach(b => b.disabled = false);
-        boton.innerHTML = textoOriginal;
+        // Si alEnviar cambió el texto del botón (p. ej. un asistente por pasos), se respeta
+        if (boton.innerHTML === guardando) boton.innerHTML = textoOriginal;
         if (ok === false) return;
         cerrar(ok === undefined || ok === true ? accion.valor : ok);
       } else {
