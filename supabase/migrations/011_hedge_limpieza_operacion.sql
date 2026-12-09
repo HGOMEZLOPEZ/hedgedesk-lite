@@ -50,7 +50,10 @@ BEGIN
   END LOOP;
 
   DELETE FROM hedge.valoracion_mtm;
-  UPDATE hedge.transaccion_derivado SET novedad_id = NULL, cierra_a = NULL, compensa_a = NULL;
+  -- novedad ↔ ledger se apuntan entre sí: se suelta el lado de novedad (columna opcional).
+  -- Las referencias del ledger a sí mismo (cierra_a, compensa_a) no se tocan: el CHECK
+  -- transaccion_cierre_chk exige cierra_a en los cierres; como el DELETE borra todas las
+  -- filas en una sola instrucción, la FK se valida al final y no queda nada colgando.
   UPDATE hedge.novedad SET transaccion_id = NULL;
   DELETE FROM hedge.transaccion_derivado;
   DELETE FROM hedge.novedad;
