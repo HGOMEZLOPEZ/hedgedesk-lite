@@ -271,7 +271,7 @@
       if (!n) return;
       try {
         if (que === 'aprobar') {
-          if (!await confirmar(`Aprobar ${TIPOS_NOVEDAD[n.tipo]?.texto.toLowerCase()} de ${k?.codigo}`, `<p>${esc(detalle(n))}</p><p>${n.tipo === 'otro' ? 'Es una nota: no cambia el ledger.' : 'La base de datos aplicará el efecto en el ledger y en la cobertura. <strong>No se puede deshacer</strong>; un error se corrige con otra novedad.'}</p>`, { textoSi: 'Aprobar', icono: 'ti-check' })) return;
+          if (!await confirmar(`Aprobar ${TIPOS_NOVEDAD[n.tipo]?.texto.toLowerCase()} de ${k?.codigo}`, `<p>${esc(detalle(n))}</p><p>${n.tipo === 'otro' ? 'Es una nota: no cambia el ledger.' : n.tipo === 'reasignacion' ? `Se cierra la asignación de origen y se abre la de destino; el ledger no cambia.${n.clasificacion_niif9 === 'redesignacion' ? ' Es una redesignación: el objetivo de riesgo de la cobertura se reemplaza.' : ''} <strong>No se puede deshacer</strong>; para devolverla se registra otra reasignación.` : 'La base de datos aplicará el efecto en el ledger y en la cobertura. <strong>No se puede deshacer</strong>; un error se corrige con otra novedad.'}</p>`, { textoSi: 'Aprobar', icono: 'ti-check' })) return;
           await aprobarNovedad(id);
           avisar(`Novedad de ${k?.codigo} aprobada y aplicada.`);
         } else if (que === 'rechazar') {
