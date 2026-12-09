@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maestros · HedgeDesk Lite</title>
+  <script src="assets/_tema.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+</head>
+<body class="cargando">
+  <main id="contenido" class="contenido">
+    <div class="pestanas" role="tablist" aria-label="Datos maestros">
+      <button role="tab" id="tab-commodities" data-tab="commodities" aria-controls="panel-commodities"><i class="ti ti-plant-2" aria-hidden="true"></i>Commodities <span class="contador" id="n-commodities"></span></button>
+      <button role="tab" id="tab-contrapartes" data-tab="contrapartes" aria-controls="panel-contrapartes"><i class="ti ti-building-bank" aria-hidden="true"></i>Contrapartes <span class="contador" id="n-contrapartes"></span></button>
+      <button role="tab" id="tab-contratos" data-tab="contratos" aria-controls="panel-contratos"><i class="ti ti-file-text" aria-hidden="true"></i>Contratos de compra <span class="contador" id="n-contratos"></span></button>
+      <button role="tab" id="tab-config" data-tab="config" aria-controls="panel-config"><i class="ti ti-adjustments" aria-hidden="true"></i>Configuración</button>
+    </div>
+
+    <section class="tarjeta" role="tabpanel" id="panel-commodities" aria-labelledby="tab-commodities" hidden>
+      <div class="herramientas">
+        <div class="buscar"><i class="ti ti-search" aria-hidden="true"></i>
+          <label class="sr-only" for="buscar-commodities">Buscar commodity</label>
+          <input id="buscar-commodities" type="search" placeholder="Buscar por código, nombre o bolsa"></div>
+        <span class="espacio"></span>
+        <button type="button" class="btn btn-primario" data-nuevo="commodities" hidden><i class="ti ti-plus" aria-hidden="true"></i>Nuevo commodity</button>
+      </div>
+      <div class="tabla-wrap"><table class="tabla">
+        <caption class="sr-only">Commodities y divisas</caption>
+        <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Unidad física</th><th>Cotización</th>
+          <th class="num">Factor a USD</th><th>Comercial</th><th class="num">Física por comercial</th><th>Bolsa · ticker</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody id="filas-commodities"></tbody>
+      </table></div>
+      <p class="muted" style="font-size:.8rem;margin:10px 0 0">El motor nunca asume unidades: el factor a USD convierte la cotización a dólares por unidad física (centavos/bu = 0.01; USD/st = 1; divisa usa la TRM).</p>
+    </section>
+
+    <section class="tarjeta" role="tabpanel" id="panel-contrapartes" aria-labelledby="tab-contrapartes" hidden>
+      <div class="herramientas">
+        <div class="buscar"><i class="ti ti-search" aria-hidden="true"></i>
+          <label class="sr-only" for="buscar-contrapartes">Buscar contraparte</label>
+          <input id="buscar-contrapartes" type="search" placeholder="Buscar por nombre, tipo o país"></div>
+        <label class="sr-only" for="filtro-tipo-cp">Filtrar por tipo</label>
+        <select id="filtro-tipo-cp" class="compacto"><option value="">Todos los tipos</option><option value="banco">Bancos</option><option value="broker">Brokers</option><option value="proveedor">Proveedores</option><option value="bolsa">Bolsas</option></select>
+        <span class="espacio"></span>
+        <button type="button" class="btn btn-primario" data-nuevo="contrapartes" hidden><i class="ti ti-plus" aria-hidden="true"></i>Nueva contraparte</button>
+      </div>
+      <div class="tabla-wrap"><table class="tabla">
+        <caption class="sr-only">Contrapartes</caption>
+        <thead><tr><th>Nombre</th><th>Tipo</th><th>País</th><th>Rating</th><th class="num">Cupo de crédito USD</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody id="filas-contrapartes"></tbody>
+      </table></div>
+    </section>
+
+    <section class="tarjeta" role="tabpanel" id="panel-contratos" aria-labelledby="tab-contratos" hidden>
+      <div class="herramientas">
+        <div class="buscar"><i class="ti ti-search" aria-hidden="true"></i>
+          <label class="sr-only" for="buscar-contratos">Buscar contrato</label>
+          <input id="buscar-contratos" type="search" placeholder="Buscar por número, proveedor o commodity"></div>
+        <label class="sr-only" for="filtro-estado-ct">Filtrar por estado</label>
+        <select id="filtro-estado-ct" class="compacto"><option value="activo">Activos</option><option value="">Todos</option><option value="cerrado">Cerrados</option><option value="cancelado">Cancelados</option></select>
+        <span class="espacio"></span>
+        <button type="button" class="btn btn-primario" data-nuevo="contratos" hidden><i class="ti ti-plus" aria-hidden="true"></i>Nuevo contrato</button>
+      </div>
+      <div class="tabla-wrap"><table class="tabla">
+        <caption class="sr-only">Contratos de compra</caption>
+        <thead><tr><th>Contrato</th><th>Commodity</th><th>Proveedor</th><th class="num">Cantidad</th><th class="num">Equivale a</th><th class="num">Precio ref. USD/t</th><th>Vigencia</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody id="filas-contratos"></tbody>
+      </table></div>
+    </section>
+
+    <section class="tarjeta" role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden>
+      <div id="config-cuerpo"><span class="esqueleto esqueleto-bloque alto"></span></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from './assets/_layout.js';
+    import { esc, fmtNum, fmtUSD, fmtFecha, puedeEscribir, esAdmin, mensajeError, leerTodo } from './assets/_supabase.js';
+    import { dialogo, confirmar, avisar, pestanas, leerDecimal, vistaPreviaNumero, errorCampo, limpiarErrores, texto, opciones, campo } from './assets/_ui.js';
+    import { multiplicar, texto as decTexto } from './assets/_mtm.js';
+
+    const TIPO_CP = { banco: 'Banco', broker: 'Broker', proveedor: 'Proveedor', bolsa: 'Bolsa' };
+    const TIPO_COM = { agricola: 'Agrícola', divisa: 'Divisa' };
+    const ESTADO_CT = { activo: 'Activo', cerrado: 'Cerrado', cancelado: 'Cancelado' };
+    const datos = { commodities: [], contrapartes: [], contratos: [], config: null };
+    let ctx, supabase, escribe, admin;
+
+    // ---------------- utilidades ----------------
+    const normal = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const coincide = (q, ...campos) => !q || campos.some(c => normal(c).includes(normal(q)));
+    const etiquetaEstado = (activo) => activo ? '<span class="etiqueta etiqueta-aprobada">Activo</span>' : '<span class="etiqueta">Inactivo</span>';
+    const botonesFila = (tipo, id) => !escribe ? '' : `<div class="acciones-fila">
+        <button type="button" class="btn-icono" data-editar="${tipo}" data-id="${id}" aria-label="Editar"><i class="ti ti-pencil" aria-hidden="true"></i></button>
+        ${admin ? `<button type="button" class="btn-icono peligro" data-borrar="${tipo}" data-id="${id}" aria-label="Borrar"><i class="ti ti-trash" aria-hidden="true"></i></button>` : ''}
+      </div>`;
+    const vacio = (cols, txt) => `<tr><td colspan="${cols}" class="vacio">${esc(txt)}</td></tr>`;
+    const num = (form, nombre, { requerido = false, positivo = false, cero = false, etiqueta }) => {
+      const v = leerDecimal(form.elements[nombre].value);
+      if (v === null) { if (requerido) throw errorCampo(form, nombre, `Falta ${etiqueta}.`); return null; }
+      if (Number.isNaN(v)) throw errorCampo(form, nombre, `${etiqueta} no es un número válido. Ejemplo: 1358.50`);
+      if (positivo && !(Number(v) > 0)) throw errorCampo(form, nombre, `${etiqueta} debe ser mayor que cero.`);
+      if (cero && Number(v) < 0) throw errorCampo(form, nombre, `${etiqueta} no puede ser negativo.`);
+      return v;
+    };
+    function traducir(err, entidad) {
+      const m = err?.message ?? '';
+      if (err?.code === '23505') {
+        if (/commodity_codigo_uq/.test(m)) return 'Ya existe un commodity con ese código en tu empresa.';
+        if (/commodity_nombre_uq/.test(m)) return 'Ya existe un commodity con ese nombre en tu empresa.';
+        if (/contraparte_nombre_uq/.test(m)) return 'Ya existe una contraparte con ese nombre en tu empresa.';
+        if (/contrato_numero_uq/.test(m)) return 'Ya existe un contrato con ese número en tu empresa.';
+      }
+      if (err?.code === '23503') return `No se puede borrar: ${entidad} tiene registros asociados (precios, contratos, coberturas o facturas). Desactívalo en su lugar; así deja de aparecer para capturas nuevas y conserva el historial.`;
+      return mensajeError(err);
+    }
+
+    // ---------------- carga ----------------
+    async function cargar() {
+      try {
+        const [com, cp, ct, cfg] = await Promise.all([
+          leerTodo(() => supabase.from('commodity').select('*').order('tipo').order('codigo')),
+          leerTodo(() => supabase.from('contraparte').select('*').order('nombre')),
+          leerTodo(() => supabase.from('contrato_compra').select('*').order('fecha_inicio', { ascending: false })),
+          supabase.from('config').select('*').maybeSingle(),
+        ]);
+        if (cfg.error) throw cfg.error;
+        Object.assign(datos, { commodities: com, contrapartes: cp, contratos: ct, config: cfg.data });
+        pintarTodo();
+      } catch (e) {
+        avisar(mensajeError(e, 'No se pudieron leer los maestros'), 'error');
+      }
+    }
+    function pintarTodo() {
+      pintarCommodities(); pintarContrapartes(); pintarContratos(); pintarConfig();
+      document.getElementById('n-commodities').textContent = datos.commodities.length;
+      document.getElementById('n-contrapartes').textContent = datos.contrapartes.length;
+      document.getElementById('n-contratos').textContent = datos.contratos.filter(c => c.status === 'activo').length;
+    }
+
+    // ================= COMMODITIES =================
+    function pintarCommodities() {
+      const q = document.getElementById('buscar-commodities').value;
+      const lista = datos.commodities.filter(c => coincide(q, c.codigo, c.nombre, c.bolsa, c.ticker));
+      document.getElementById('filas-commodities').innerHTML = lista.length ? lista.map((c, i) => `
+        <tr class="fila-aparecer ${c.activo ? '' : 'inactivo-fila'}" style="--i:${i}">
+          <td><strong>${esc(c.codigo)}</strong></td><td>${esc(c.nombre)}</td><td>${TIPO_COM[c.tipo]}</td>
+          <td>${esc(c.unidad_fisica)}</td><td>${esc(c.unidad_cotizacion)}</td>
+          <td class="num">${c.factor_a_usd == null ? '<span class="muted">TRM</span>' : fmtNum(c.factor_a_usd, Math.min(((String(c.factor_a_usd).split('.')[1]) ?? '').length, 8))}</td>
+          <td>${esc(c.unidad_comercial)}</td>
+          <td class="num">${fmtNum(c.factor_comercial_a_fisica, 5)} ${esc(c.unidad_fisica)}/${esc(c.unidad_comercial)}</td>
+          <td>${esc([c.bolsa, c.ticker].filter(Boolean).join(' · ') || '—')}</td>
+          <td>${etiquetaEstado(c.activo)}</td><td>${botonesFila('commodities', c.id)}</td>
+        </tr>`).join('') : vacio(11, q ? 'Ningún commodity coincide con la búsqueda.' : 'Todavía no hay commodities.');
+    }
+
+    function formCommodity(c = {}) {
+      const nuevo = !c.id;
+      return `<div class="form-rejilla">
+        ${campo({ nombre: 'codigo', etiqueta: 'Código', valor: c.codigo, requerido: true, ayuda: 'Ej.: ZC, ZS, ZM, USDCOP. Mayúsculas, sin espacios.', attrs: 'maxlength="12" autocomplete="off" style="text-transform:uppercase"' })}
+        ${campo({ nombre: 'nombre', etiqueta: 'Nombre', valor: c.nombre, requerido: true, attrs: 'maxlength="60"' })}
+        <div class="campo"><label for="f-tipo">Tipo <span class="req" aria-hidden="true">*</span></label>
+          <select id="f-tipo" name="tipo">${opciones(Object.entries(TIPO_COM), c.tipo ?? 'agricola')}</select></div>
+        ${campo({ nombre: 'unidad_fisica', etiqueta: 'Unidad física', valor: c.unidad_fisica, requerido: true, ayuda: 'La del instrumento: bu, st, USD.', attrs: 'maxlength="12"' })}
+        ${campo({ nombre: 'unidad_cotizacion', etiqueta: 'Unidad de cotización', valor: c.unidad_cotizacion, requerido: true, ayuda: 'cUSD/bu, USD/st, COP/USD.', attrs: 'maxlength="16"' })}
+        ${campo({ nombre: 'factor_a_usd', etiqueta: 'Factor a USD', valor: c.factor_a_usd ?? '', ayuda: 'USD por unidad física por cada unidad de cotización. Centavos = 0.01; USD = 1.', attrs: 'inputmode="decimal" autocomplete="off"' })}
+        ${campo({ nombre: 'unidad_comercial', etiqueta: 'Unidad comercial', valor: c.unidad_comercial ?? 't', requerido: true, ayuda: 'La de contratos y facturas: t (métrica).', attrs: 'maxlength="12"' })}
+        ${campo({ nombre: 'factor_comercial_a_fisica', etiqueta: 'Unidades físicas por unidad comercial', valor: c.factor_comercial_a_fisica ?? '', requerido: true, ayuda: 'Maíz 39.3680 bu/t · soya 36.7437 bu/t · torta 1.10231 st/t · divisa 1.', attrs: 'inputmode="decimal" autocomplete="off"' })}
+        ${campo({ nombre: 'tamano_contrato', etiqueta: 'Tamaño de contrato', valor: c.tamano_contrato ?? '', ayuda: 'Informativo: 5000 bu, 100 st.', attrs: 'inputmode="decimal" autocomplete="off"' })}
+        ${campo({ nombre: 'decimales_cotizacion', etiqueta: 'Decimales de cotización', valor: c.decimales_cotizacion ?? 2, tipo: 'number', requerido: true, attrs: 'min="0" max="6" step="1"' })}
+        ${campo({ nombre: 'bolsa', etiqueta: 'Bolsa', valor: c.bolsa, attrs: 'maxlength="20"' })}
+        ${campo({ nombre: 'ticker', etiqueta: 'Ticker', valor: c.ticker, attrs: 'maxlength="20"' })}
+        <label class="casilla ancho-total"><input type="checkbox" name="activo" ${c.activo === false ? '' : 'checked'}> Activo (aparece en capturas nuevas)</label>
+        ${nuevo ? '' : '<p class="ayuda ancho-total" style="margin-top:10px">Cambiar el tipo o los factores cambia cómo se valoran todas las posiciones de este commodity.</p>'}
+      </div>`;
+    }
+
+    async function editarCommodity(c = null) {
+      await dialogo({
+        titulo: c ? `Editar ${c.codigo}` : 'Nuevo commodity', ancho: 680,
+        contenido: formCommodity(c ?? {}),
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: c ? 'Guardar cambios' : 'Crear commodity', valor: 'ok', clase: 'btn-primario', enviar: true }],
+        alAbrir: (form) => {
+          const tipo = form.elements.tipo, factor = form.elements.factor_a_usd;
+          const sync = () => { const div = tipo.value === 'divisa'; factor.disabled = div; if (div) factor.value = ''; };
+          tipo.addEventListener('change', sync); sync();
+          ['factor_a_usd', 'factor_comercial_a_fisica', 'tamano_contrato'].forEach(n => vistaPreviaNumero(form.elements[n]));
+        },
+        alEnviar: async (form) => {
+          limpiarErrores(form);
+          const codigo = (texto(form, 'codigo') ?? '').toUpperCase();
+          if (!codigo) throw errorCampo(form, 'codigo', 'Falta el código.');
+          if (!/^[A-Z0-9_]{2,12}$/.test(codigo)) throw errorCampo(form, 'codigo', 'El código debe tener de 2 a 12 letras mayúsculas, números o _ (ej.: ZC, USDCOP).');
+          const nombre = texto(form, 'nombre'); if (!nombre) throw errorCampo(form, 'nombre', 'Falta el nombre.');
+          const tipo = form.elements.tipo.value;
+          for (const n of ['unidad_fisica', 'unidad_cotizacion', 'unidad_comercial']) if (!texto(form, n)) throw errorCampo(form, n, 'Falta la ' + n.replace('_', ' ') + '.');
+          const factor = tipo === 'divisa' ? null : num(form, 'factor_a_usd', { requerido: true, positivo: true, etiqueta: 'el factor a USD (obligatorio en agrícolas)' });
+          const fcf = num(form, 'factor_comercial_a_fisica', { requerido: true, positivo: true, etiqueta: 'las unidades físicas por unidad comercial' });
+          const tam = num(form, 'tamano_contrato', { positivo: true, etiqueta: 'El tamaño de contrato' });
+          const decs = Number(form.elements.decimales_cotizacion.value);
+          if (!Number.isInteger(decs) || decs < 0 || decs > 6) throw errorCampo(form, 'decimales_cotizacion', 'Los decimales de cotización van de 0 a 6.');
+          const fila = { codigo, nombre, tipo, unidad_fisica: texto(form, 'unidad_fisica'), unidad_cotizacion: texto(form, 'unidad_cotizacion'),
+            factor_a_usd: factor, unidad_comercial: texto(form, 'unidad_comercial'), factor_comercial_a_fisica: fcf, tamano_contrato: tam,
+            decimales_cotizacion: decs, bolsa: texto(form, 'bolsa'), ticker: texto(form, 'ticker'), activo: form.elements.activo.checked };
+
+          if (c) {
+            const cambiaValoracion = fila.tipo !== c.tipo
+              || Number(fila.factor_a_usd ?? 0) !== Number(c.factor_a_usd ?? 0)
+              || Number(fila.factor_comercial_a_fisica) !== Number(c.factor_comercial_a_fisica);
+            if (cambiaValoracion) {
+              const { count, error } = await supabase.from('cobertura').select('id', { count: 'exact', head: true }).eq('commodity_id', c.id).neq('status', 'rechazada');
+              if (error) throw new Error(traducir(error));
+              if (count > 0) {
+                const ok = await confirmar('Este cambio afecta la valoración',
+                  `<p><strong>${esc(c.codigo)}</strong> tiene <strong>${count}</strong> cobertura(s). Cambiar el tipo o los factores cambia el MTM y la exposición de todas ellas desde hoy. Las valoraciones ya guardadas no cambian.</p><p>¿Seguro que el valor nuevo es correcto?</p>`,
+                  { textoSi: 'Sí, guardar', peligro: true });
+                if (!ok) return false;
+              }
+            }
+            const { error } = await supabase.from('commodity').update(fila).eq('id', c.id);
+            if (error) throw new Error(traducir(error));
+            avisar(`${codigo} actualizado.`);
+          } else {
+            const { error } = await supabase.from('commodity').insert(fila);
+            if (error) throw new Error(traducir(error));
+            avisar(`${codigo} creado.`);
+          }
+          await cargar();
+        },
+      });
+    }
+
+    // ================= CONTRAPARTES =================
+    function pintarContrapartes() {
+      const q = document.getElementById('buscar-contrapartes').value;
+      const t = document.getElementById('filtro-tipo-cp').value;
+      const lista = datos.contrapartes.filter(c => (!t || c.tipo === t) && coincide(q, c.nombre, TIPO_CP[c.tipo], c.pais));
+      document.getElementById('filas-contrapartes').innerHTML = lista.length ? lista.map((c, i) => `
+        <tr class="fila-aparecer ${c.activo ? '' : 'inactivo-fila'}" style="--i:${i}">
+          <td><strong>${esc(c.nombre)}</strong></td><td>${TIPO_CP[c.tipo]}</td><td>${esc(c.pais ?? '—')}</td><td>${esc(c.rating_credito ?? '—')}</td>
+          <td class="num">${c.cupo_credito_usd == null ? '—' : fmtUSD(c.cupo_credito_usd)}</td>
+          <td>${etiquetaEstado(c.activo)}</td><td>${botonesFila('contrapartes', c.id)}</td>
+        </tr>`).join('') : vacio(7, q || t ? 'Ninguna contraparte coincide con el filtro.' : 'Todavía no hay contrapartes.');
+    }
+
+    async function editarContraparte(c = null) {
+      await dialogo({
+        titulo: c ? `Editar ${c.nombre}` : 'Nueva contraparte', ancho: 580,
+        contenido: `<div class="form-rejilla">
+          ${campo({ nombre: 'nombre', etiqueta: 'Nombre', valor: c?.nombre, requerido: true, ancho: 'ancho-total', attrs: 'maxlength="80"' })}
+          <div class="campo"><label for="f-tipo">Tipo <span class="req" aria-hidden="true">*</span></label>
+            <select id="f-tipo" name="tipo">${opciones(Object.entries(TIPO_CP), c?.tipo ?? 'banco')}</select>
+            <span class="ayuda">Los contratos de compra exigen tipo proveedor.</span></div>
+          ${campo({ nombre: 'pais', etiqueta: 'País', valor: c?.pais, attrs: 'maxlength="40"' })}
+          ${campo({ nombre: 'rating_credito', etiqueta: 'Rating de crédito', valor: c?.rating_credito, attrs: 'maxlength="12"', ayuda: 'Ej.: AAA, BBB+.' })}
+          ${campo({ nombre: 'cupo_credito_usd', etiqueta: 'Cupo de crédito USD', valor: c?.cupo_credito_usd ?? '', attrs: 'inputmode="decimal" autocomplete="off"' })}
+          <label class="casilla ancho-total"><input type="checkbox" name="activo" ${c?.activo === false ? '' : 'checked'}> Activa (aparece en capturas nuevas)</label>
+        </div>`,
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: c ? 'Guardar cambios' : 'Crear contraparte', valor: 'ok', clase: 'btn-primario', enviar: true }],
+        alAbrir: (form) => vistaPreviaNumero(form.elements.cupo_credito_usd, 2, 'USD'),
+        alEnviar: async (form) => {
+          limpiarErrores(form);
+          const nombre = texto(form, 'nombre'); if (!nombre) throw errorCampo(form, 'nombre', 'Falta el nombre.');
+          const fila = { nombre, tipo: form.elements.tipo.value, pais: texto(form, 'pais'), rating_credito: texto(form, 'rating_credito'),
+            cupo_credito_usd: num(form, 'cupo_credito_usd', { cero: true, etiqueta: 'El cupo de crédito' }), activo: form.elements.activo.checked };
+          if (c && c.tipo === 'proveedor' && fila.tipo !== 'proveedor' && datos.contratos.some(k => k.proveedor_id === c.id)) {
+            throw errorCampo(form, 'tipo', `${c.nombre} es proveedor de contratos de compra; no puede dejar de ser proveedor.`);
+          }
+          const { error } = c ? await supabase.from('contraparte').update(fila).eq('id', c.id) : await supabase.from('contraparte').insert(fila);
+          if (error) throw new Error(traducir(error));
+          avisar(c ? `${nombre} actualizada.` : `${nombre} creada.`);
+          await cargar();
+        },
+      });
+    }
+
+    // ================= CONTRATOS =================
+    const comPorId = (id) => datos.commodities.find(c => c.id === id);
+    const cpPorId = (id) => datos.contrapartes.find(c => c.id === id);
+    function equivalencia(cantidad, com) {
+      if (!com || cantidad == null) return '—';
+      return `${fmtNum(decTexto(multiplicar(cantidad, com.factor_comercial_a_fisica)), 0)} ${esc(com.unidad_fisica)}`;
+    }
+    function pintarContratos() {
+      const q = document.getElementById('buscar-contratos').value;
+      const st = document.getElementById('filtro-estado-ct').value;
+      const lista = datos.contratos.filter(k => (!st || k.status === st)
+        && coincide(q, k.numero_contrato, cpPorId(k.proveedor_id)?.nombre, comPorId(k.commodity_id)?.nombre));
+      document.getElementById('filas-contratos').innerHTML = lista.length ? lista.map((k, i) => {
+        const com = comPorId(k.commodity_id);
+        return `<tr class="fila-aparecer" style="--i:${i}">
+          <td><strong>${esc(k.numero_contrato)}</strong>${k.incoterm ? ` <span class="muted">· ${esc(k.incoterm)}</span>` : ''}</td>
+          <td>${esc(com?.nombre ?? '—')}</td><td>${esc(cpPorId(k.proveedor_id)?.nombre ?? '—')}</td>
+          <td class="num">${fmtNum(k.cantidad_total, 2)} ${esc(com?.unidad_comercial ?? '')}</td>
+          <td class="num muted">${equivalencia(k.cantidad_total, com)}</td>
+          <td class="num">${k.precio_referencia_usd == null ? '—' : fmtNum(k.precio_referencia_usd, 2)}</td>
+          <td>${fmtFecha(k.fecha_inicio)} – ${fmtFecha(k.fecha_fin)}</td>
+          <td><span class="etiqueta ${k.status === 'activo' ? 'etiqueta-aprobada' : ''}">${ESTADO_CT[k.status]}</span></td>
+          <td>${botonesFila('contratos', k.id)}</td></tr>`;
+      }).join('') : vacio(9, q ? 'Ningún contrato coincide con la búsqueda.' : 'No hay contratos con ese estado.');
+    }
+
+    async function editarContrato(k = null) {
+      const agricolas = datos.commodities.filter(c => c.tipo === 'agricola' && (c.activo || c.id === k?.commodity_id));
+      const proveedores = datos.contrapartes.filter(c => c.tipo === 'proveedor' && (c.activo || c.id === k?.proveedor_id));
+      if (!proveedores.length) { avisar('Primero crea una contraparte de tipo proveedor en la pestaña Contrapartes.', 'alerta'); return; }
+      await dialogo({
+        titulo: k ? `Editar contrato ${k.numero_contrato}` : 'Nuevo contrato de compra', ancho: 640,
+        contenido: `<div class="form-rejilla">
+          ${campo({ nombre: 'numero_contrato', etiqueta: 'Número de contrato', valor: k?.numero_contrato, requerido: true, attrs: 'maxlength="40" autocomplete="off"' })}
+          <div class="campo"><label for="f-status">Estado</label><select id="f-status" name="status">${opciones(Object.entries(ESTADO_CT), k?.status ?? 'activo')}</select></div>
+          <div class="campo"><label for="f-commodity">Commodity <span class="req" aria-hidden="true">*</span></label>
+            <select id="f-commodity" name="commodity_id">${opciones(agricolas.map(c => [c.id, `${c.nombre} (${c.codigo})`]), k?.commodity_id, 'Elige…')}</select></div>
+          <div class="campo"><label for="f-proveedor">Proveedor <span class="req" aria-hidden="true">*</span></label>
+            <select id="f-proveedor" name="proveedor_id">${opciones(proveedores.map(c => [c.id, c.nombre]), k?.proveedor_id, 'Elige…')}</select></div>
+          ${campo({ nombre: 'cantidad_total', etiqueta: 'Cantidad (unidad comercial)', valor: k?.cantidad_total ?? '', requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' })}
+          ${campo({ nombre: 'precio_referencia_usd', etiqueta: 'Precio de referencia USD por unidad comercial', valor: k?.precio_referencia_usd ?? '', attrs: 'inputmode="decimal" autocomplete="off"' })}
+          ${campo({ nombre: 'fecha_inicio', etiqueta: 'Fecha de inicio', valor: k?.fecha_inicio, tipo: 'date', requerido: true })}
+          ${campo({ nombre: 'fecha_fin', etiqueta: 'Fecha de fin', valor: k?.fecha_fin, tipo: 'date', requerido: true })}
+          ${campo({ nombre: 'incoterm', etiqueta: 'Incoterm', valor: k?.incoterm, attrs: 'maxlength="12"', ayuda: 'Ej.: CIF Buenaventura.' })}
+          <div class="campo ancho-total"><label for="f-notas">Notas</label><textarea id="f-notas" name="notas" rows="2" maxlength="500">${esc(k?.notas ?? '')}</textarea></div>
+        </div>`,
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: k ? 'Guardar cambios' : 'Crear contrato', valor: 'ok', clase: 'btn-primario', enviar: true }],
+        alAbrir: (form) => {
+          // Vista previa del número + su equivalencia en unidades físicas del commodity elegido
+          const cant = form.elements.cantidad_total;
+          vistaPreviaNumero(cant, 4);
+          const pintarEq = () => {
+            const com = comPorId(form.elements.commodity_id.value);
+            const v = leerDecimal(cant.value);
+            const ay = cant.parentElement.querySelector('.ayuda-numero');
+            if (com && v && !Number.isNaN(v)) ay.textContent = `Se guardará como ${fmtNum(v, 4)} ${com.unidad_comercial} = ${equivalencia(v, com)}`;
+          };
+          cant.addEventListener('input', pintarEq);
+          form.elements.commodity_id.addEventListener('change', () => cant.dispatchEvent(new Event('input')));
+          pintarEq();
+          vistaPreviaNumero(form.elements.precio_referencia_usd, 2, 'USD');
+        },
+        alEnviar: async (form) => {
+          limpiarErrores(form);
+          const numero = texto(form, 'numero_contrato'); if (!numero) throw errorCampo(form, 'numero_contrato', 'Falta el número de contrato.');
+          if (!form.elements.commodity_id.value) throw errorCampo(form, 'commodity_id', 'Elige el commodity.');
+          if (!form.elements.proveedor_id.value) throw errorCampo(form, 'proveedor_id', 'Elige el proveedor.');
+          const cantidad = num(form, 'cantidad_total', { requerido: true, positivo: true, etiqueta: 'la cantidad' });
+          const precio = num(form, 'precio_referencia_usd', { positivo: true, etiqueta: 'El precio de referencia' });
+          const fi = form.elements.fecha_inicio.value, ff = form.elements.fecha_fin.value;
+          if (!fi) throw errorCampo(form, 'fecha_inicio', 'Falta la fecha de inicio.');
+          if (!ff) throw errorCampo(form, 'fecha_fin', 'Falta la fecha de fin.');
+          if (ff < fi) throw errorCampo(form, 'fecha_fin', `La fecha de fin (${fmtFecha(ff)}) no puede ser anterior a la de inicio (${fmtFecha(fi)}).`);
+          const fila = { numero_contrato: numero, status: form.elements.status.value, commodity_id: form.elements.commodity_id.value,
+            proveedor_id: form.elements.proveedor_id.value, cantidad_total: cantidad, precio_referencia_usd: precio,
+            fecha_inicio: fi, fecha_fin: ff, incoterm: texto(form, 'incoterm'), notas: texto(form, 'notas') };
+          const { error } = k ? await supabase.from('contrato_compra').update(fila).eq('id', k.id) : await supabase.from('contrato_compra').insert(fila);
+          if (error) throw new Error(traducir(error));
+          avisar(k ? `Contrato ${numero} actualizado.` : `Contrato ${numero} creado.`);
+          await cargar();
+        },
+      });
+    }
+
+    // ================= CONFIGURACIÓN =================
+    function pintarConfig() {
+      const c = datos.config;
+      const cuerpo = document.getElementById('config-cuerpo');
+      if (!c) { cuerpo.innerHTML = '<p class="vacio">No hay configuración para tu empresa. Pídele al administrador general que corra la migración 001.</p>'; return; }
+      const dis = admin ? '' : 'disabled';
+      cuerpo.innerHTML = `<form id="form-config" novalidate>
+        ${admin ? '' : '<div class="aviso aviso-info"><i class="ti ti-lock" aria-hidden="true"></i><div>Solo un administrador cambia estos parámetros. Los ves en modo lectura.</div></div>'}
+        <fieldset><legend>Banda interna de efectividad (alerta)</legend>
+          <p class="ayuda" style="margin-top:0">Viene de la NIC 39; NIIF 9 no fija un rango. Una valoración fuera de banda separa la porción inefectiva.</p>
+          <div class="form-rejilla">
+            ${campo({ nombre: 'umbral_niif9_min', etiqueta: 'Mínimo %', valor: c.umbral_niif9_min, attrs: `inputmode="decimal" ${dis}` })}
+            ${campo({ nombre: 'umbral_niif9_max', etiqueta: 'Máximo %', valor: c.umbral_niif9_max, attrs: `inputmode="decimal" ${dis}` })}
+          </div></fieldset>
+        <fieldset><legend>Días de alerta antes del vencimiento</legend>
+          <div class="form-rejilla" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            ${campo({ nombre: 'dias_alerta_alta', etiqueta: 'Alta (rojo)', valor: c.dias_alerta_alta, tipo: 'number', attrs: `min="1" step="1" ${dis}` })}
+            ${campo({ nombre: 'dias_alerta_media', etiqueta: 'Media (ámbar)', valor: c.dias_alerta_media, tipo: 'number', attrs: `min="1" step="1" ${dis}` })}
+            ${campo({ nombre: 'dias_alerta_baja', etiqueta: 'Baja', valor: c.dias_alerta_baja, tipo: 'number', attrs: `min="1" step="1" ${dis}` })}
+          </div></fieldset>
+        <fieldset><legend>Precios</legend>
+          <div class="form-rejilla">
+            ${campo({ nombre: 'variacion_precio_max_pct', etiqueta: 'Variación máxima sin advertencia %', valor: c.variacion_precio_max_pct, attrs: `inputmode="decimal" ${dis}`, ayuda: 'Si un precio capturado se aleja más que esto del último aprobado, la pantalla pide confirmación.' })}
+          </div></fieldset>
+        <div id="config-error"></div>
+        ${admin ? '<div style="display:flex;justify-content:flex-end"><button type="submit" class="btn btn-primario"><i class="ti ti-device-floppy" aria-hidden="true"></i>Guardar configuración</button></div>' : ''}
+        <p class="muted" style="font-size:.8rem;margin:12px 0 0">Última modificación: ${fmtFecha(c.updated_at)}</p>
+      </form>`;
+      if (!admin) return;
+      const form = document.getElementById('form-config');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        limpiarErrores(form);
+        const err = document.getElementById('config-error');
+        const boton = form.querySelector('button[type="submit"]');
+        try {
+          const min = num(form, 'umbral_niif9_min', { requerido: true, positivo: true, etiqueta: 'el mínimo de la banda' });
+          const max = num(form, 'umbral_niif9_max', { requerido: true, positivo: true, etiqueta: 'el máximo de la banda' });
+          if (Number(min) >= Number(max)) throw errorCampo(form, 'umbral_niif9_max', 'El máximo de la banda debe ser mayor que el mínimo.');
+          const [a, m, b] = ['dias_alerta_alta', 'dias_alerta_media', 'dias_alerta_baja'].map(n => Number(form.elements[n].value));
+          if (![a, m, b].every(x => Number.isInteger(x) && x > 0)) throw errorCampo(form, 'dias_alerta_alta', 'Los días de alerta deben ser enteros mayores que cero.');
+          if (!(a < m && m < b)) throw errorCampo(form, 'dias_alerta_media', 'Los días deben ir de menor a mayor: alta < media < baja.');
+          const vari = num(form, 'variacion_precio_max_pct', { requerido: true, positivo: true, etiqueta: 'la variación máxima' });
+          boton.disabled = true;
+          const { error } = await supabase.from('config').update({ umbral_niif9_min: min, umbral_niif9_max: max,
+            dias_alerta_alta: a, dias_alerta_media: m, dias_alerta_baja: b, variacion_precio_max_pct: vari }).eq('empresa_id', c.empresa_id);
+          if (error) throw new Error(mensajeError(error));
+          err.innerHTML = '';
+          avisar('Configuración guardada.');
+          await cargar();
+        } catch (e2) {
+          err.innerHTML = `<div class="aviso aviso-error"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>${esc(e2.message)}</div></div>`;
+        } finally { boton.disabled = false; }
+      });
+    }
+
+    // ================= BORRAR =================
+    async function borrar(tipo, id) {
+      const def = {
+        commodities: { tabla: 'commodity', reg: datos.commodities.find(x => x.id === id), nombre: r => r.codigo, ent: 'el commodity' },
+        contrapartes: { tabla: 'contraparte', reg: datos.contrapartes.find(x => x.id === id), nombre: r => r.nombre, ent: 'la contraparte' },
+        contratos: { tabla: 'contrato_compra', reg: datos.contratos.find(x => x.id === id), nombre: r => r.numero_contrato, ent: 'el contrato' },
+      }[tipo];
+      const nombre = def.nombre(def.reg);
+      const ok = await confirmar(`Borrar ${nombre}`,
+        `<p>Vas a borrar ${def.ent} <strong>${esc(nombre)}</strong>. No se puede deshacer.</p><p class="muted">Si tiene registros asociados, la base de datos no lo dejará borrar; en ese caso desactívalo.</p>`,
+        { textoSi: 'Borrar', peligro: true, icono: 'ti-trash' });
+      if (!ok) return;
+      const { error } = await supabase.from(def.tabla).delete().eq('id', id);
+      if (error) { avisar(traducir(error, def.ent), 'error'); return; }
+      avisar(`${nombre} borrado.`);
+      await cargar();
+    }
+
+    // ================= ARRANQUE =================
+    ctx = await iniciarPagina({ pagina: 'maestros', titulo: 'Maestros' });
+    if (ctx) {
+      supabase = ctx.supabase; escribe = puedeEscribir(ctx.rol); admin = esAdmin(ctx.rol);
+      if (escribe) document.querySelectorAll('[data-nuevo]').forEach(b => b.hidden = false);
+      pestanas(document.querySelector('.pestanas'));
+      for (const [id, fn] of [['buscar-commodities', pintarCommodities], ['buscar-contrapartes', pintarContrapartes], ['filtro-tipo-cp', pintarContrapartes],
+                              ['buscar-contratos', pintarContratos], ['filtro-estado-ct', pintarContratos]]) {
+        document.getElementById(id).addEventListener(id.startsWith('buscar') ? 'input' : 'change', fn);
+      }
+      document.addEventListener('click', (e) => {
+        const n = e.target.closest('[data-nuevo]'), ed = e.target.closest('[data-editar]'), br = e.target.closest('[data-borrar]');
+        const editores = { commodities: editarCommodity, contrapartes: editarContraparte, contratos: editarContrato };
+        const buscar = { commodities: datos.commodities, contrapartes: datos.contrapartes, contratos: datos.contratos };
+        if (n) editores[n.dataset.nuevo]();
+        if (ed) editores[ed.dataset.editar](buscar[ed.dataset.editar].find(x => x.id === ed.dataset.id));
+        if (br) borrar(br.dataset.borrar, br.dataset.id);
+      });
+      await cargar();
+    }
+  </script>
+</body>
+</html>

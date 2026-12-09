@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Precios · HedgeDesk Lite</title>
+  <script src="assets/_tema.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+  <style>
+    .pila { display: grid; gap: 18px; }
+    .ficha { width: 34px; height: 34px; border-radius: 11px; display: inline-grid; place-items: center; font-size: .68rem; font-weight: 700; color: #fff; flex: none; }
+    .f-ZC { background: #C98A12; } .f-ZS { background: var(--teal); } .f-ZM { background: var(--blue); } .f-USDCOP { background: #4A5BA8; } .f-otro { background: #66768A; }
+    .sub-com { display: flex; align-items: center; gap: 10px; }
+    .sub-com small { display: block; color: var(--c-suave); font-size: .74rem; }
+    .captura td { vertical-align: middle; }
+    .captura input { min-width: 110px; }
+    .captura .campo { margin: 0; }
+    .chip-var { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap;
+      background: var(--c-tarjeta-2); color: var(--c-suave); transition: background-color .25s, color .25s; }
+    .chip-var.sube { background: var(--c-pos-fondo); color: var(--c-pos); }
+    .chip-var.baja { background: var(--c-neg-fondo); color: var(--c-neg); }
+    .chip-var.excede { background: var(--c-alerta-fondo); color: var(--c-alerta); outline: 1px solid color-mix(in srgb, var(--c-alerta) 45%, transparent); }
+    .estado-dia { font-size: .78rem; }
+    .pie-captura { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+    .grafica { width: 100%; height: auto; display: block; }
+    .grafica .linea { stroke-dasharray: 100; animation: hd-trazar 1.2s var(--ease) both; }
+    .grafica .area { animation: hd-aparecer .9s .3s both; }
+    .grafica text { fill: var(--c-suave); font-size: 11px; }
+    .grafica .punto { fill: var(--c-tarjeta); stroke: var(--c-acento); stroke-width: 2; transition: r .15s; }
+    .grafica .punto:hover { r: 6; }
+    .nota-propia { font-size: .78rem; color: var(--c-suave); }
+    input[data-campo="contrato"]::placeholder { text-transform: none; }
+  </style>
+</head>
+<body class="cargando">
+  <main id="contenido" class="contenido">
+    <div class="pila">
+
+      <section class="tarjeta aparecer" style="--i:0" id="c-captura" aria-labelledby="t-captura" hidden>
+        <div class="tarjeta-cabeza">
+          <h2 id="t-captura">Captura de precios</h2>
+          <div class="campo" style="margin:0;flex-direction:row;align-items:center;gap:8px">
+            <label for="fecha-captura" style="white-space:nowrap">Fecha de los precios</label>
+            <input id="fecha-captura" type="date" style="width:auto">
+          </div>
+        </div>
+        <p class="muted" style="font-size:.85rem;margin-top:-6px">Digita solo los que tengas. Todo entra como <strong>pendiente</strong> y otro operador o administrador lo aprueba. Para el dólar, el precio es la TRM certificada de ese día.</p>
+        <div class="tabla-wrap"><table class="tabla captura">
+          <caption class="sr-only">Precios para capturar por commodity</caption>
+          <thead><tr><th>Commodity</th><th class="num">Último aprobado</th><th>Ese día</th><th>Precio spot</th><th>Variación</th><th>Precio futuro</th><th>Contrato futuro</th></tr></thead>
+          <tbody id="filas-captura"></tbody>
+        </table></div>
+        <div class="pie-captura">
+          <span class="muted" style="font-size:.82rem" id="tolerancia"></span>
+          <button type="button" class="btn btn-primario" id="btn-enviar" disabled><i class="ti ti-send" aria-hidden="true"></i>Enviar a aprobación</button>
+        </div>
+      </section>
+
+      <section class="tarjeta aparecer elevable" style="--i:1" aria-labelledby="t-pend">
+        <div class="tarjeta-cabeza">
+          <h2 id="t-pend">Por aprobar</h2>
+          <span class="etiqueta etiqueta-pendiente" id="n-pend"></span>
+        </div>
+        <div class="tabla-wrap"><table class="tabla">
+          <caption class="sr-only">Precios pendientes de aprobación</caption>
+          <thead><tr><th>Commodity</th><th>Fecha</th><th class="num">Spot</th><th class="num">Futuro</th><th>Variación vs. último aprobado</th><th>Capturado por</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody id="filas-pend"><tr><td colspan="7"><span class="esqueleto esqueleto-bloque"></span></td></tr></tbody>
+        </table></div>
+      </section>
+
+      <section class="tarjeta aparecer elevable" style="--i:2" aria-labelledby="t-hist">
+        <div class="tarjeta-cabeza" style="flex-wrap:wrap">
+          <h2 id="t-hist">Histórico</h2>
+          <div class="herramientas" style="margin:0">
+            <label class="sr-only" for="h-com">Commodity</label><select id="h-com" class="compacto"></select>
+            <label class="sr-only" for="h-rango">Periodo</label>
+            <select id="h-rango" class="compacto"><option value="30">Últimos 30 días</option><option value="90" selected>Últimos 90 días</option><option value="365">Último año</option><option value="0">Todo</option></select>
+            <label class="sr-only" for="h-estado">Estado</label>
+            <select id="h-estado" class="compacto"><option value="aprobada">Aprobados</option><option value="">Todos</option><option value="rechazada">Rechazados</option></select>
+          </div>
+        </div>
+        <div id="grafica"><span class="esqueleto" style="width:100%;height:200px;border-radius:14px"></span></div>
+        <div class="tabla-wrap" style="margin-top:12px"><table class="tabla">
+          <caption class="sr-only">Histórico de precios</caption>
+          <thead><tr><th>Fecha</th><th class="num">Spot</th><th class="num">Futuro</th><th>Contrato</th><th>Estado</th><th>Capturó</th><th>Aprobó / rechazó</th></tr></thead>
+          <tbody id="filas-hist"></tbody>
+        </table></div>
+        <div class="paginador" id="paginador"></div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from './assets/_layout.js';
+    import { esc, fmtNum, fmtCOP, fmtFecha, puedeEscribir, esAdmin, mensajeError, leerTodo } from './assets/_supabase.js';
+    import { dialogo, confirmar, avisar, leerDecimal, vistaPreviaNumero, errorCampo, limpiarErrores, texto, campo } from './assets/_ui.js';
+    import { dividir, multiplicar, restar, texto as decTexto, comparar } from './assets/_mtm.js';
+
+    let ctx, supabase, escribe;
+    const st = { commodities: [], aprobados: [], pendientes: [], hist: [], perfiles: new Map(), tolerancia: 5, pagina: 0 };
+    const POR_PAGINA = 25;
+
+    const ficha = (c) => `<span class="ficha ${['ZC', 'ZS', 'ZM', 'USDCOP'].includes(c?.codigo) ? 'f-' + c.codigo : 'f-otro'}" aria-hidden="true">${esc(c?.codigo === 'USDCOP' ? 'USD' : String(c?.codigo ?? '?').slice(0, 3))}</span>`;
+    const comPorId = (id) => st.commodities.find(c => c.id === id);
+    const fmtPrecio = (v, c) => v == null ? '—' : c?.tipo === 'divisa' ? fmtCOP(v, 2) : fmtNum(v, c?.decimales_cotizacion ?? 2);
+    const quien = (uid) => !uid ? 'Carga inicial (SQL)' : uid === ctx.user.id ? 'Tú' : (st.perfiles.get(uid) ?? 'Otro usuario');
+    const hace = (ts) => {
+      const min = Math.round((Date.now() - new Date(ts).getTime()) / 60000);
+      if (min < 1) return 'hace un momento'; if (min < 60) return `hace ${min} min`;
+      const h = Math.round(min / 60); if (h < 24) return `hace ${h} h`;
+      return `el ${fmtFecha(ts)}`;
+    };
+    // Último aprobado de un commodity ANTES de una fecha
+    const ultimoAprobado = (cid, antesDe) => st.aprobados.find(p => p.commodity_id === cid && p.fecha < antesDe);
+    const aprobadoDelDia = (cid, fecha) => st.aprobados.find(p => p.commodity_id === cid && p.fecha === fecha);
+    function variacion(nuevo, previo) {
+      if (nuevo == null || !previo) return null;
+      return Number(decTexto(dividir(multiplicar(restar(nuevo, previo.precio_spot), 100), previo.precio_spot, 2)));
+    }
+    function chipVar(v, cerrado = false) {
+      if (v === null) return '<span class="chip-var">sin referencia</span>';
+      const excede = Math.abs(v) > st.tolerancia;
+      const cls = excede ? 'excede' : v > 0 ? 'sube' : v < 0 ? 'baja' : '';
+      const icono = excede ? 'ti-alert-triangle' : v > 0 ? 'ti-trending-up' : v < 0 ? 'ti-trending-down' : 'ti-minus';
+      return `<span class="chip-var ${cls}" ${excede ? `title="Supera la tolerancia de ${fmtNum(st.tolerancia, 2)} %"` : ''}><i class="ti ${icono}" aria-hidden="true"></i>${v > 0 ? '+' : ''}${fmtNum(v, 2)} %${excede ? '<span class="sr-only"> (supera la tolerancia)</span>' : ''}</span>`;
+    }
+    function traducir(err, p) {
+      if (err?.code === '23505' && /precio_mercado_aprobado_uq/.test(err.message ?? '')) {
+        const c = comPorId(p?.commodity_id), ya = p && aprobadoDelDia(p.commodity_id, p.fecha);
+        return `Ya hay un precio aprobado de ${c?.nombre ?? 'ese commodity'} para el ${fmtFecha(p?.fecha)}${ya ? ` (${fmtPrecio(ya.precio_spot, c)}, aprobado por ${quien(ya.approved_by)})` : ''}. Solo puede haber uno aprobado por día: rechaza esta captura. Si el aprobado está mal, la corrección se hace con una novedad.`;
+      }
+      return mensajeError(err);
+    }
+
+    // ---------------- carga ----------------
+    async function cargar() {
+      const desde = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
+      try {
+        const [com, apr, pend, cfg, perf] = await Promise.all([
+          leerTodo(() => supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_cotizacion, decimales_cotizacion, activo').order('tipo').order('codigo')),
+          leerTodo(() => supabase.from('precio_mercado').select('id, commodity_id, fecha, precio_spot, approved_by').eq('status', 'aprobada').gte('fecha', desde).order('fecha', { ascending: false })),
+          leerTodo(() => supabase.from('precio_mercado').select('*').eq('status', 'pendiente').order('fecha', { ascending: false }).order('created_at')),
+          supabase.from('config').select('variacion_precio_max_pct').maybeSingle(),
+          supabase.schema('core').from('perfil').select('id, nombre, email'),
+        ]);
+        st.commodities = com; st.aprobados = apr; st.pendientes = pend;
+        st.tolerancia = Number(cfg.data?.variacion_precio_max_pct ?? 5);
+        for (const p of (perf.data ?? [])) st.perfiles.set(p.id, p.nombre || p.email);
+        if (escribe) pintarCaptura();
+        pintarPendientes();
+        await cargarHistorico();
+      } catch (e) {
+        avisar(mensajeError(e, 'No se pudieron leer los precios'), 'error');
+      }
+    }
+
+    // ================= CAPTURA =================
+    function pintarCaptura() {
+      const fecha = document.getElementById('fecha-captura').value;
+      document.getElementById('tolerancia').textContent = `Tolerancia de variación sin advertencia: ${fmtNum(st.tolerancia, 2)} % (se cambia en Maestros › Configuración).`;
+      const activos = st.commodities.filter(c => c.activo);
+      document.getElementById('filas-captura').innerHTML = activos.map((c, i) => {
+        const ult = ultimoAprobado(c.id, fecha);
+        const ya = aprobadoDelDia(c.id, fecha);
+        const nPend = st.pendientes.filter(p => p.commodity_id === c.id && p.fecha === fecha).length;
+        const estado = ya ? `<span class="etiqueta etiqueta-aprobada">Aprobado ${esc(fmtPrecio(ya.precio_spot, c))}</span>`
+          : nPend ? `<span class="etiqueta etiqueta-pendiente">${nPend} pendiente${nPend > 1 ? 's' : ''}</span>` : '<span class="muted estado-dia">Sin captura</span>';
+        const div = c.tipo === 'divisa';
+        return `<tr class="fila-aparecer" style="--i:${i}" data-com="${c.id}">
+          <td><div class="sub-com">${ficha(c)}<div><strong>${esc(c.nombre)}</strong><small>${esc(c.unidad_cotizacion)}</small></div></div></td>
+          <td class="num">${ult ? `${esc(fmtPrecio(ult.precio_spot, c))}<br><small class="muted">${fmtFecha(ult.fecha)}</small>` : '<span class="muted">—</span>'}</td>
+          <td>${estado}</td>
+          <td><div class="campo"><label class="sr-only" for="spot-${c.id}">Precio spot de ${esc(c.nombre)}</label>
+            <input id="spot-${c.id}" data-campo="spot" inputmode="decimal" autocomplete="off" placeholder="${div ? 'TRM' : 'Spot'}" ${ya ? 'disabled title="Ya hay un precio aprobado para ese día"' : ''}></div></td>
+          <td data-var>${ult ? '<span class="chip-var">—</span>' : '<span class="chip-var">sin referencia</span>'}</td>
+          <td>${div ? '<span class="muted">No aplica</span>' : `<div class="campo"><label class="sr-only" for="fut-${c.id}">Precio futuro de ${esc(c.nombre)}</label>
+            <input id="fut-${c.id}" data-campo="futuro" inputmode="decimal" autocomplete="off" placeholder="Opcional" ${ya ? 'disabled' : ''}></div>`}</td>
+          <td>${div ? '' : `<div class="campo"><label class="sr-only" for="ct-${c.id}">Contrato futuro de ${esc(c.nombre)}</label>
+            <input id="ct-${c.id}" data-campo="contrato" maxlength="12" autocomplete="off" placeholder="Ej.: ZSF27" style="text-transform:uppercase" ${ya ? 'disabled' : ''}></div>`}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="7" class="vacio">No hay commodities activos. Créalos en Maestros.</td></tr>';
+      document.querySelectorAll('#filas-captura input[data-campo="spot"], #filas-captura input[data-campo="futuro"]').forEach(inp => vistaPreviaNumero(inp));
+      actualizarCaptura();
+    }
+
+    function filasDigitadas() {
+      const fecha = document.getElementById('fecha-captura').value;
+      return [...document.querySelectorAll('#filas-captura tr[data-com]')].map(tr => {
+        const c = comPorId(tr.dataset.com);
+        const val = (campo) => tr.querySelector(`[data-campo="${campo}"]`)?.value ?? '';
+        return { tr, c, fecha, spotTxt: val('spot'), futTxt: val('futuro'), contrato: val('contrato').trim().toUpperCase() || null };
+      }).filter(f => f.spotTxt.trim() || f.futTxt.trim() || f.contrato);
+    }
+
+    function actualizarCaptura() {
+      const fecha = document.getElementById('fecha-captura').value;
+      let validas = 0;
+      document.querySelectorAll('#filas-captura tr[data-com]').forEach(tr => {
+        const spot = leerDecimal(tr.querySelector('[data-campo="spot"]').value);
+        const celda = tr.querySelector('[data-var]');
+        if (spot && !Number.isNaN(spot)) {
+          validas++;
+          celda.innerHTML = chipVar(variacion(spot, ultimoAprobado(tr.dataset.com, fecha)));
+        } else celda.innerHTML = ultimoAprobado(tr.dataset.com, fecha) ? '<span class="chip-var">—</span>' : '<span class="chip-var">sin referencia</span>';
+      });
+      const b = document.getElementById('btn-enviar');
+      b.disabled = validas === 0;
+      b.innerHTML = `<i class="ti ti-send" aria-hidden="true"></i>Enviar a aprobación${validas ? ` (${validas})` : ''}`;
+    }
+
+    async function enviarCaptura() {
+      const hoy = ctx.hoy;
+      const fecha = document.getElementById('fecha-captura').value;
+      if (!fecha) { avisar('Elige la fecha de los precios.', 'error'); return; }
+      if (fecha > hoy) { avisar(`La fecha ${fmtFecha(fecha)} es futura. Los precios se capturan para hoy (${fmtFecha(hoy)}) o días anteriores.`, 'error'); return; }
+      const filas = filasDigitadas();
+      const errores = [], registros = [], excedidos = [], repetidos = [];
+      for (const f of filas) {
+        f.tr.querySelectorAll('input').forEach(i => i.removeAttribute('aria-invalid'));
+        const marcar = (campo, msg) => { f.tr.querySelector(`[data-campo="${campo}"]`)?.setAttribute('aria-invalid', 'true'); errores.push(`${f.c.nombre}: ${msg}`); };
+        const spot = leerDecimal(f.spotTxt), fut = leerDecimal(f.futTxt);
+        if (spot === null) { marcar('spot', 'falta el precio spot (el futuro y el contrato no se guardan solos).'); continue; }
+        if (Number.isNaN(spot) || !(Number(spot) > 0)) { marcar('spot', `"${f.spotTxt}" no es un precio válido mayor que cero.`); continue; }
+        if (fut !== null && (Number.isNaN(fut) || !(Number(fut) > 0))) { marcar('futuro', `"${f.futTxt}" no es un precio futuro válido.`); continue; }
+        if (aprobadoDelDia(f.c.id, fecha)) { marcar('spot', `ya hay un precio aprobado para el ${fmtFecha(fecha)}.`); continue; }
+        const v = variacion(spot, ultimoAprobado(f.c.id, fecha));
+        if (v !== null && Math.abs(v) > st.tolerancia) excedidos.push({ c: f.c, spot, v, ult: ultimoAprobado(f.c.id, fecha) });
+        const nPend = st.pendientes.filter(p => p.commodity_id === f.c.id && p.fecha === fecha).length;
+        if (nPend) repetidos.push(`${f.c.nombre} (${nPend})`);
+        registros.push({ commodity_id: f.c.id, fecha, precio_spot: spot, precio_futuro: fut, contrato_futuro: f.contrato, fuente: 'manual' });
+      }
+      if (errores.length) { avisar('Revisa antes de enviar: ' + errores.join(' · '), 'error'); return; }
+      if (!registros.length) return;
+
+      let detalle = `<p>Vas a enviar <strong>${registros.length}</strong> precio(s) del <strong>${fmtFecha(fecha)}</strong> a aprobación.</p>`;
+      if (excedidos.length) detalle += `<div class="aviso aviso-alerta"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>Superan la tolerancia de ${fmtNum(st.tolerancia, 2)} % frente al último aprobado:<ul>${excedidos.map(x =>
+        `<li><strong>${esc(x.c.nombre)}</strong>: ${esc(fmtPrecio(x.spot, x.c))} vs. ${esc(fmtPrecio(x.ult.precio_spot, x.c))} del ${fmtFecha(x.ult.fecha)} → <strong>${x.v > 0 ? '+' : ''}${fmtNum(x.v, 2)} %</strong></li>`).join('')}</ul>Revisa que no sea un error de digitación (decimales, centavos vs. dólares).</div></div>`;
+      if (repetidos.length) detalle += `<p class="muted">Ya hay capturas pendientes para ese día de: ${esc(repetidos.join(', '))}. La tuya se agrega; quien apruebe elige una.</p>`;
+      if (fecha < hoy) detalle += `<p class="muted">Ojo: la fecha no es hoy (${fmtFecha(hoy)}).</p>`;
+      const ok = await confirmar(excedidos.length ? 'Confirma la variación' : 'Enviar a aprobación', detalle,
+        { textoSi: excedidos.length ? 'Sí, los precios son correctos' : 'Enviar', peligro: excedidos.length > 0, icono: 'ti-send' });
+      if (!ok) return;
+
+      const b = document.getElementById('btn-enviar');
+      b.disabled = true; b.innerHTML = '<i class="ti ti-loader-2 girando" aria-hidden="true"></i>Enviando…';
+      // Un solo insert con todas las filas: o entran todas o ninguna
+      const { error } = await supabase.from('precio_mercado').insert(registros);
+      if (error) { avisar(mensajeError(error, 'No se enviaron los precios'), 'error'); actualizarCaptura(); return; }
+      avisar(`${registros.length} precio(s) enviados a aprobación. Otro operador o administrador debe aprobarlos.`);
+      await cargar();
+    }
+
+    // ================= PENDIENTES =================
+    function pintarPendientes() {
+      const lista = st.pendientes;
+      document.getElementById('n-pend').textContent = lista.length ? `${lista.length} pendiente${lista.length > 1 ? 's' : ''}` : 'Al día';
+      document.getElementById('filas-pend').innerHTML = lista.length ? lista.map((p, i) => {
+        const c = comPorId(p.commodity_id);
+        const mio = p.created_by === ctx.user.id;
+        let acciones = '';
+        if (escribe && !mio) acciones = `<div class="acciones-fila">
+            <button type="button" class="btn btn-primario btn-chico" data-aprobar="${p.id}"><i class="ti ti-check" aria-hidden="true"></i>Aprobar</button>
+            <button type="button" class="btn btn-secundario btn-chico" data-rechazar="${p.id}"><i class="ti ti-x" aria-hidden="true"></i>Rechazar</button></div>`;
+        if (escribe && mio) acciones = `<div class="acciones-fila">
+            <span class="nota-propia">Lo aprueba otro usuario</span>
+            <button type="button" class="btn-icono" data-editar="${p.id}" aria-label="Editar mi captura"><i class="ti ti-pencil" aria-hidden="true"></i></button>
+            <button type="button" class="btn-icono peligro" data-eliminar="${p.id}" aria-label="Eliminar mi captura"><i class="ti ti-trash" aria-hidden="true"></i></button></div>`;
+        return `<tr class="fila-aparecer" style="--i:${i}">
+          <td><div class="sub-com">${ficha(c)}<div><strong>${esc(c?.nombre ?? '—')}</strong><small>${esc(c?.unidad_cotizacion ?? '')}</small></div></div></td>
+          <td>${fmtFecha(p.fecha)}${aprobadoDelDia(p.commodity_id, p.fecha) ? '<br><small class="negativo">Ya hay uno aprobado</small>' : ''}</td>
+          <td class="num"><strong>${esc(fmtPrecio(p.precio_spot, c))}</strong></td>
+          <td class="num">${p.precio_futuro == null ? '—' : esc(fmtPrecio(p.precio_futuro, c))}${p.contrato_futuro ? `<br><small class="muted">${esc(p.contrato_futuro)}</small>` : ''}</td>
+          <td>${chipVar(variacion(p.precio_spot, ultimoAprobado(p.commodity_id, p.fecha)))}</td>
+          <td>${esc(quien(p.created_by))}<br><small class="muted">${hace(p.created_at)}</small></td>
+          <td>${acciones}</td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="vacio">No hay precios pendientes de aprobación.</td></tr>';
+    }
+
+    async function aprobar(id) {
+      const p = st.pendientes.find(x => x.id === id); const c = comPorId(p.commodity_id);
+      const ult = ultimoAprobado(p.commodity_id, p.fecha); const v = variacion(p.precio_spot, ult);
+      const ok = await confirmar(`Aprobar precio de ${c.nombre}`,
+        `<p><strong>${esc(fmtPrecio(p.precio_spot, c))}</strong> ${esc(c.unidad_cotizacion)} para el <strong>${fmtFecha(p.fecha)}</strong>, capturado por ${esc(quien(p.created_by))}.</p>
+         <p>Variación frente al último aprobado${ult ? ` (${esc(fmtPrecio(ult.precio_spot, c))} del ${fmtFecha(ult.fecha)})` : ''}: ${chipVar(v)}</p>
+         ${v !== null && Math.abs(v) > st.tolerancia ? '<div class="aviso aviso-alerta"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>Supera la tolerancia. Verifica la fuente antes de aprobar: este precio alimenta el MTM y las alertas.</div></div>' : ''}
+         <p class="muted">Una vez aprobado no se edita.</p>`,
+        { textoSi: 'Aprobar', icono: 'ti-check' });
+      if (!ok) return;
+      const { data, error } = await supabase.from('precio_mercado').update({ status: 'aprobada' }).eq('id', id).select('id');
+      if (error) { avisar(traducir(error, p), 'error'); return; }
+      if (!data?.length) { avisar('No se aprobó: el precio ya no está pendiente o no tienes alcance sobre él. Recarga la página.', 'error'); return; }
+      avisar(`Precio de ${c.nombre} del ${fmtFecha(p.fecha)} aprobado.`);
+      await cargar();
+    }
+
+    async function rechazar(id) {
+      const p = st.pendientes.find(x => x.id === id); const c = comPorId(p.commodity_id);
+      await dialogo({
+        titulo: `Rechazar precio de ${c.nombre}`, ancho: 520,
+        contenido: `<p><strong>${esc(fmtPrecio(p.precio_spot, c))}</strong> para el ${fmtFecha(p.fecha)}, capturado por ${esc(quien(p.created_by))}.</p>
+          <div class="campo"><label for="f-motivo">Motivo del rechazo <span class="req" aria-hidden="true">*</span></label>
+          <textarea id="f-motivo" name="motivo" rows="3" maxlength="300" required aria-required="true" placeholder="Ej.: no coincide con el cierre de CBOT del día"></textarea>
+          <span class="ayuda">Quien lo capturó lo verá en el histórico.</span></div>`,
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: 'Rechazar', valor: 'ok', clase: 'btn-peligro', enviar: true, icono: 'ti-x' }],
+        alEnviar: async (form) => {
+          limpiarErrores(form);
+          const motivo = texto(form, 'motivo');
+          if (!motivo || motivo.length < 5) throw errorCampo(form, 'motivo', 'Escribe el motivo del rechazo (mínimo 5 caracteres).');
+          const { data, error } = await supabase.from('precio_mercado').update({ status: 'rechazada', motivo_rechazo: motivo }).eq('id', id).select('id');
+          if (error) throw new Error(traducir(error, p));
+          if (!data?.length) throw new Error('No se rechazó: el precio ya no está pendiente o no tienes alcance sobre él.');
+          avisar(`Precio de ${c.nombre} rechazado.`, 'info');
+          await cargar();
+        },
+      });
+    }
+
+    async function editarPropio(id) {
+      const p = st.pendientes.find(x => x.id === id); const c = comPorId(p.commodity_id);
+      const div = c.tipo === 'divisa';
+      await dialogo({
+        titulo: `Editar mi captura de ${c.nombre}`, ancho: 520,
+        contenido: `<p class="muted">Fecha ${fmtFecha(p.fecha)}. Sigue pendiente hasta que otro usuario la apruebe.</p><div class="form-rejilla">
+          ${campo({ nombre: 'spot', etiqueta: div ? 'TRM' : 'Precio spot', valor: p.precio_spot, requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' })}
+          ${div ? '' : campo({ nombre: 'futuro', etiqueta: 'Precio futuro', valor: p.precio_futuro ?? '', attrs: 'inputmode="decimal" autocomplete="off"' })}
+          ${div ? '' : campo({ nombre: 'contrato', etiqueta: 'Contrato futuro', valor: p.contrato_futuro ?? '', attrs: 'maxlength="12" style="text-transform:uppercase"' })}
+          <div class="campo ancho-total"><label for="f-notas">Notas</label><textarea id="f-notas" name="notas" rows="2" maxlength="300">${esc(p.notas ?? '')}</textarea></div>
+        </div>`,
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: 'Guardar', valor: 'ok', clase: 'btn-primario', enviar: true }],
+        alAbrir: (form) => { vistaPreviaNumero(form.elements.spot); if (form.elements.futuro) vistaPreviaNumero(form.elements.futuro); },
+        alEnviar: async (form) => {
+          limpiarErrores(form);
+          const spot = leerDecimal(form.elements.spot.value);
+          if (!spot || Number.isNaN(spot) || !(Number(spot) > 0)) throw errorCampo(form, 'spot', 'El precio debe ser un número mayor que cero.');
+          let fut = null;
+          if (form.elements.futuro) { fut = leerDecimal(form.elements.futuro.value); if (fut !== null && (Number.isNaN(fut) || !(Number(fut) > 0))) throw errorCampo(form, 'futuro', 'El precio futuro debe ser un número mayor que cero.'); }
+          const v = variacion(spot, ultimoAprobado(p.commodity_id, p.fecha));
+          if (v !== null && Math.abs(v) > st.tolerancia) {
+            const ok = await confirmar('Confirma la variación', `<p>${esc(fmtPrecio(spot, c))} supera la tolerancia de ${fmtNum(st.tolerancia, 2)} %: ${chipVar(v)}</p>`, { textoSi: 'Sí, es correcto', peligro: true });
+            if (!ok) return false;
+          }
+          const { data, error } = await supabase.from('precio_mercado').update({ precio_spot: spot, precio_futuro: fut,
+            contrato_futuro: form.elements.contrato ? (texto(form, 'contrato')?.toUpperCase() ?? null) : null, notas: texto(form, 'notas') }).eq('id', id).select('id');
+          if (error) throw new Error(traducir(error, p));
+          if (!data?.length) throw new Error('No se guardó: la captura ya no está pendiente.');
+          avisar('Captura actualizada.');
+          await cargar();
+        },
+      });
+    }
+
+    async function eliminarPropio(id) {
+      const p = st.pendientes.find(x => x.id === id); const c = comPorId(p.commodity_id);
+      const ok = await confirmar('Eliminar mi captura', `<p>Vas a eliminar tu captura de <strong>${esc(c.nombre)}</strong> (${esc(fmtPrecio(p.precio_spot, c))}) del ${fmtFecha(p.fecha)}. No se puede deshacer.</p>`,
+        { textoSi: 'Eliminar', peligro: true, icono: 'ti-trash' });
+      if (!ok) return;
+      const { data, error } = await supabase.from('precio_mercado').delete().eq('id', id).select('id');
+      if (error) { avisar(mensajeError(error), 'error'); return; }
+      if (!data?.length) { avisar('No se eliminó: solo quien capturó un precio pendiente puede eliminarlo.', 'error'); return; }
+      avisar('Captura eliminada.', 'info');
+      await cargar();
+    }
+
+    // ================= HISTÓRICO =================
+    async function cargarHistorico() {
+      const sel = document.getElementById('h-com');
+      if (!sel.options.length) {
+        sel.innerHTML = st.commodities.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+        const zs = st.commodities.find(c => c.codigo === 'ZS'); if (zs) sel.value = zs.id;
+      }
+      const cid = sel.value, dias = Number(document.getElementById('h-rango').value), estado = document.getElementById('h-estado').value;
+      if (!cid) return;
+      try {
+        st.hist = await leerTodo(() => {
+          let q = supabase.from('precio_mercado').select('*').eq('commodity_id', cid).order('fecha', { ascending: false }).order('created_at', { ascending: false });
+          if (dias) q = q.gte('fecha', new Date(Date.now() - dias * 86400000).toISOString().slice(0, 10));
+          if (estado) q = q.eq('status', estado);
+          return q;
+        });
+      } catch (e) { avisar(mensajeError(e, 'No se pudo leer el histórico'), 'error'); return; }
+      st.pagina = 0;
+      pintarGrafica(); pintarHistorico();
+    }
+
+    function pintarGrafica() {
+      const c = comPorId(document.getElementById('h-com').value);
+      const serie = st.hist.filter(p => p.status === 'aprobada').slice().reverse();
+      const cont = document.getElementById('grafica');
+      if (serie.length < 2) { cont.innerHTML = `<p class="vacio">${serie.length ? 'Solo hay un precio aprobado en el periodo: se necesitan dos para graficar.' : 'No hay precios aprobados en el periodo.'}</p>`; return; }
+      const W = 900, H = 220, pl = 58, pr = 16, pt = 14, pb = 28;
+      const vals = serie.map(p => Number(p.precio_spot));
+      let min = Math.min(...vals), max = Math.max(...vals); const m = (max - min) * .12 || max * .01; min -= m; max += m;
+      const x = (i) => pl + i / (serie.length - 1) * (W - pl - pr);
+      const y = (v) => pt + (1 - (v - min) / (max - min)) * (H - pt - pb);
+      const pts = serie.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.precio_spot)).toFixed(1)}`).join(' ');
+      const ejes = [0, .5, 1].map(k => { const v = min + (max - min) * (1 - k); const yy = pt + k * (H - pt - pb);
+        return `<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}" stroke="var(--c-borde)" stroke-dasharray="3 4"/><text x="${pl - 8}" y="${yy + 4}" text-anchor="end">${esc(fmtPrecio(v.toFixed(c?.decimales_cotizacion ?? 2), c))}</text>`; }).join('');
+      const fechas = [0, Math.floor((serie.length - 1) / 2), serie.length - 1].map(i => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${fmtFecha(serie[i].fecha)}</text>`).join('');
+      cont.innerHTML = `<svg class="grafica" viewBox="0 0 ${W} ${H}" role="img" aria-label="Precio aprobado de ${esc(c?.nombre)}: de ${esc(fmtPrecio(serie[0].precio_spot, c))} el ${fmtFecha(serie[0].fecha)} a ${esc(fmtPrecio(serie.at(-1).precio_spot, c))} el ${fmtFecha(serie.at(-1).fecha)}">
+        <defs><linearGradient id="g-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--c-acento)" stop-opacity=".28"/><stop offset="1" stop-color="var(--c-acento)" stop-opacity="0"/></linearGradient></defs>
+        ${ejes}${fechas}
+        <polygon class="area" points="${x(0)},${H - pb} ${pts} ${x(serie.length - 1)},${H - pb}" fill="url(#g-area)"/>
+        <polyline class="linea" pathLength="100" points="${pts}" fill="none" stroke="var(--c-acento)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        ${serie.length <= 60 ? serie.map((p, i) => `<circle class="punto" cx="${x(i)}" cy="${y(Number(p.precio_spot))}" r="3.5" vector-effect="non-scaling-stroke"><title>${fmtFecha(p.fecha)}: ${fmtPrecio(p.precio_spot, c)}</title></circle>`).join('') : ''}
+      </svg>`;
+    }
+
+    function pintarHistorico() {
+      const c = comPorId(document.getElementById('h-com').value);
+      const total = st.hist.length, paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+      const vis = st.hist.slice(st.pagina * POR_PAGINA, (st.pagina + 1) * POR_PAGINA);
+      const etq = { aprobada: 'etiqueta-aprobada', pendiente: 'etiqueta-pendiente', rechazada: 'etiqueta-rechazada' };
+      const nombreEstado = { aprobada: 'Aprobado', pendiente: 'Pendiente', rechazada: 'Rechazado' };
+      document.getElementById('filas-hist').innerHTML = vis.length ? vis.map((p, i) => `
+        <tr class="fila-aparecer" style="--i:${i}">
+          <td>${fmtFecha(p.fecha)}</td>
+          <td class="num"><strong>${esc(fmtPrecio(p.precio_spot, c))}</strong></td>
+          <td class="num">${p.precio_futuro == null ? '—' : esc(fmtPrecio(p.precio_futuro, c))}</td>
+          <td>${esc(p.contrato_futuro ?? '—')}</td>
+          <td><span class="etiqueta ${etq[p.status]}">${nombreEstado[p.status]}</span>${p.motivo_rechazo ? `<br><small class="muted">${esc(p.motivo_rechazo)}</small>` : ''}</td>
+          <td>${esc(quien(p.created_by))}</td>
+          <td>${p.approved_by || p.approved_at ? `${esc(p.approved_by ? quien(p.approved_by) : 'Carga inicial (SQL)')}${p.approved_at ? `<br><small class="muted">${fmtFecha(p.approved_at)}</small>` : ''}` : '—'}</td>
+        </tr>`).join('') : '<tr><td colspan="7" class="vacio">No hay precios con ese filtro.</td></tr>';
+      document.getElementById('paginador').innerHTML = total > POR_PAGINA ? `
+        <span>${st.pagina * POR_PAGINA + 1}–${Math.min(total, (st.pagina + 1) * POR_PAGINA)} de ${total}</span>
+        <span style="display:flex;gap:6px">
+          <button type="button" class="btn btn-secundario btn-chico" data-pag="-1" ${st.pagina === 0 ? 'disabled' : ''}><i class="ti ti-chevron-left" aria-hidden="true"></i>Anterior</button>
+          <button type="button" class="btn btn-secundario btn-chico" data-pag="1" ${st.pagina >= paginas - 1 ? 'disabled' : ''}>Siguiente<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+        </span>` : (total ? `<span>${total} registro${total > 1 ? 's' : ''}</span>` : '');
+    }
+
+    // ================= ARRANQUE =================
+    ctx = await iniciarPagina({ pagina: 'precios', titulo: 'Precios' });
+    if (ctx) {
+      supabase = ctx.supabase; escribe = puedeEscribir(ctx.rol);
+      if (escribe) {
+        const f = document.getElementById('fecha-captura');
+        f.value = ctx.hoy; f.max = ctx.hoy;
+        f.addEventListener('change', pintarCaptura);
+        document.getElementById('c-captura').hidden = false;
+        document.getElementById('filas-captura').addEventListener('input', actualizarCaptura);
+        document.getElementById('btn-enviar').addEventListener('click', enviarCaptura);
+      }
+      ['h-com', 'h-rango', 'h-estado'].forEach(id => document.getElementById(id).addEventListener('change', cargarHistorico));
+      document.getElementById('paginador').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-pag]'); if (!b) return;
+        st.pagina += Number(b.dataset.pag); pintarHistorico();
+      });
+      document.getElementById('filas-pend').addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.aprobar) aprobar(b.dataset.aprobar);
+        if (b.dataset.rechazar) rechazar(b.dataset.rechazar);
+        if (b.dataset.editar) editarPropio(b.dataset.editar);
+        if (b.dataset.eliminar) eliminarPropio(b.dataset.eliminar);
+      });
+      await cargar();
+    }
+  </script>
+</body>
+</html>
