@@ -11,6 +11,7 @@ import {
   supabase, leerAcceso, cerrarSesion, rutaApp, ROLES, puedeEscribir,
   fmtFecha, fmtCOP, hoyBogota, esc, mensajeError,
 } from './_supabase.js';
+import { leerAlertas, cuentaUrgentes } from './_alertas.js';
 
 // lista: true cuando la pantalla ya existe; si no, aparece atenuada con su fase.
 // principal: va en las píldoras; el resto va en "Más".
@@ -21,7 +22,7 @@ const MENU = [
   { id: 'mtm',        texto: 'MTM',        icono: 'ti-calculator',       archivo: 'mtm.html',        lista: true, principal: true },
   { id: 'facturas',   texto: 'Facturas',   icono: 'ti-file-invoice',     archivo: 'facturas.html',   lista: true, principal: true, pendientes: 'factura' },
   { id: 'novedades',  texto: 'Novedades',  icono: 'ti-git-pull-request', archivo: 'novedades.html',  lista: true, principal: true, pendientes: 'novedad' },
-  { id: 'alertas',    texto: 'Alertas',    icono: 'ti-bell',             archivo: 'alertas.html',    fase: 6 },
+  { id: 'alertas',    texto: 'Alertas',    icono: 'ti-bell',             archivo: 'alertas.html',    lista: true },
   { id: 'informes',   texto: 'Informes',   icono: 'ti-printer',          archivo: 'informes.html',   fase: 7 },
   { id: 'maestros',   texto: 'Maestros',   icono: 'ti-database',         archivo: 'maestros.html',   lista: true },
   { id: 'usuarios',   texto: 'Usuarios',   icono: 'ti-users',            archivo: 'usuarios.html',   fase: 7, soloSuperadmin: true },
@@ -64,6 +65,7 @@ export async function iniciarPagina({ pagina, titulo, roles = null }) {
   document.body.classList.remove('cargando');
   cargarTRM(ctx);
   if (puedeEscribir(ctx.rol)) cargarPendientes(ctx);
+  cargarCampana(ctx);
 
   supabase.auth.onAuthStateChange((evento) => {
     if (evento === 'SIGNED_OUT') location.replace(rutaApp('index.html'));
@@ -71,7 +73,14 @@ export async function iniciarPagina({ pagina, titulo, roles = null }) {
   return ctx;
 }
 
-/** Número en la campana de alertas (lo calcula cada pantalla que las conoce). */
+// Campana: alertas urgentes y de atención de la vista SQL hedge.v_alerta.
+// Si la vista aún no existe (migración 009 sin correr), la campana queda sin número.
+async function cargarCampana(ctx) {
+  try { marcarAlertas(cuentaUrgentes(await leerAlertas(ctx.rol))); }
+  catch (e) { console.warn('Alertas no disponibles:', e?.message ?? e); }
+}
+
+/** Número en la campana de alertas. */
 export function marcarAlertas(n) {
   const p = document.getElementById('alertas-punto');
   if (!p) return;
@@ -135,7 +144,7 @@ function pintarLayout(ctx, pagina, titulo) {
           </div>
           <button type="button" class="btn-redondo" id="btn-tema" aria-label="Cambiar a tema oscuro">
             <i class="ti ti-moon" aria-hidden="true"></i></button>
-          <a class="btn-redondo" id="btn-alertas" href="${rutaApp('dashboard.html')}#alertas" aria-label="Alertas">
+          <a class="btn-redondo" id="btn-alertas" href="${rutaApp('alertas.html')}" aria-label="Alertas">
             <i class="ti ti-bell" aria-hidden="true"></i><span class="punto" id="alertas-punto" hidden></span></a>
           <div class="mas">
             <button type="button" class="avatar" id="btn-usuario" aria-haspopup="true" aria-expanded="false" aria-controls="menu-usuario"

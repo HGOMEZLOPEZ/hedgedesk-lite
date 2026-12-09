@@ -83,14 +83,6 @@
     #c-trans .tarjeta-interna + .tarjeta-interna { margin-top: 10px; }
 
     /* Alertas */
-    .alerta { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--c-borde); }
-    .alerta:last-child { border-bottom: none; }
-    .alerta-icono { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 1.1rem; }
-    .sev-alta .alerta-icono { background: var(--c-neg-fondo); color: var(--c-neg); }
-    .sev-media .alerta-icono { background: var(--c-alerta-fondo); color: var(--c-alerta); }
-    .sev-info .alerta-icono { background: var(--c-acento-suave); color: var(--c-acento); }
-    .alerta-texto strong { display: block; font-size: .92rem; font-weight: 600; }
-    .alerta-texto span { font-size: .8rem; color: var(--c-suave); }
 
     /* Medidor */
     #c-medidor { display: flex; flex-direction: column; }
@@ -131,7 +123,7 @@
       <section class="tarjeta aparecer elevable" style="--i:1" id="c-trans" aria-labelledby="t-trans">
         <div class="tarjeta-cabeza">
           <h2 id="t-trans">Transacciones recientes</h2>
-          <span class="btn-redondo btn-esquina" title="El ledger completo llega con Coberturas (fase 3)" aria-hidden="true"><i class="ti ti-arrow-up-right"></i></span>
+          <a class="btn-redondo btn-esquina" href="coberturas.html" aria-label="Ver coberturas y su ledger"><i class="ti ti-arrow-up-right" aria-hidden="true"></i></a>
         </div>
         <div id="trans-lista"><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span><span class="esqueleto esqueleto-bloque alto"></span></div>
       </section>
@@ -203,6 +195,7 @@
     import { iniciarPagina, marcarAlertas } from './assets/_layout.js';
     import { esc, puedeEscribir, fmtUSD, fmtCOP, fmtNum, fmtFecha, diasHasta, claseDias, claseSigno, mensajeError, rutaApp } from './assets/_supabase.js';
     import { valorar, dec, sumar, multiplicar, dividir, texto, comparar } from './assets/_mtm.js';
+    import { leerAlertas, cuentaUrgentes, htmlAlerta } from './assets/_alertas.js';
 
     const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', fx_forward: 'Forward FX',
                     opcion_call: 'Call', opcion_put: 'Put', collar: 'Collar' };
@@ -219,7 +212,8 @@
 
     async function pintar(ctx) {
       const { supabase } = ctx;
-      const [rCom, rPre, rPos, rCon, rFac, rTx, rVal, ...rPend] = await Promise.all([
+      const pAlertas = leerAlertas(ctx.rol).then(d => ({ data: d }), e => ({ error: e }));
+      const [rCom, rPre, rPos, rCon, rFac, rTx, rVal, rHoy] = await Promise.all([
         supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, factor_a_usd, factor_comercial_a_fisica, decimales_cotizacion').eq('activo', true).order('codigo'),
         supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).order('fecha', { ascending: false }).limit(600),
         supabase.from('v_posicion_vigente').select('*').order('fecha_vencimiento'),
@@ -227,8 +221,7 @@
         supabase.from('factura').select('numero_factura, commodity_id, contrato_id, monto_usd, fecha_vencimiento').eq('status', 'aprobada').eq('status_pago', 'pendiente'),
         supabase.from('transaccion_derivado').select('id, tipo, fecha_valor, posicion, cantidad, strike, strike_2, resultado_realizado_usd, monto_usd, created_at, cobertura(codigo, tipo_instrumento, commodity_id)').order('created_at', { ascending: false }).limit(6),
         supabase.from('valoracion_mtm').select('cobertura_id, fecha_valoracion, en_rango').order('fecha_valoracion', { ascending: false }).limit(500),
-        ...(puedeEscribir(ctx.rol) ? ['cobertura', 'precio_mercado', 'factura', 'novedad'].map(t =>
-          supabase.from(t).select('id', { count: 'exact', head: true }).eq('status', 'pendiente').or(`created_by.is.null,created_by.neq.${ctx.user.id}`)) : []),
+        supabase.from('valoracion_mtm').select('transaccion_id, mtm_usd, mtm_cop').eq('fecha_valoracion', ctx.hoy),
       ]);
       if (rCom.error || rPre.error || rPos.error) {
         const e = rCom.error || rPre.error || rPos.error;
@@ -262,9 +255,12 @@
         } catch (e) { err = e.message; }
         return { p, c, pr, v, err };
       });
-      const preliminar = filas.some(f => f.pr && f.pr.fecha !== ctx.hoy) || (trmFila && trmFila.fecha !== ctx.hoy);
-      const totUSD = filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_usd) : a, CERO);
-      const totCOP = filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_cop) : a, CERO);
+      // P&L del día: si la valoración de hoy ya se guardó para todas las patas vigentes, manda lo guardado
+      const guardadas = new Map((rHoy.data ?? []).map(v => [v.transaccion_id, v]));
+      const deHoyGuardado = filas.length > 0 && filas.every(f => guardadas.has(f.p.id));
+      const preliminar = !deHoyGuardado && (filas.some(f => f.pr && f.pr.fecha !== ctx.hoy) || (trmFila && trmFila.fecha !== ctx.hoy));
+      const totUSD = deHoyGuardado ? filas.reduce((a, f) => sumar(a, guardadas.get(f.p.id).mtm_usd), CERO) : filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_usd) : a, CERO);
+      const totCOP = deHoyGuardado ? filas.reduce((a, f) => sumar(a, guardadas.get(f.p.id).mtm_cop), CERO) : filas.reduce((a, f) => f.v ? sumar(a, f.v.mtm_cop) : a, CERO);
       const sinValorar = filas.filter(f => f.err).length;
 
       // ---------- Exposición y cubierto por commodity (USD a precio spot) ----------
@@ -320,6 +316,7 @@
         `<strong>${esc(fmtCOP(texto(totCOP)))}</strong> COP · ${filas.length} posiciones vigentes`
         + (trmFila ? ` · TRM ${esc(fmtCOP(trmFila.precio_spot, 2))}` : '')
         + `<br>Valor intrínseco, sin valor tiempo`
+        + (deHoyGuardado ? ' · <span title="Coincide con la valoración guardada en MTM">valoración guardada de hoy</span>' : '')
         + (preliminar ? `<span class="marca-prelim" title="Algún precio o la TRM no es de hoy: se usó el último aprobado">Preliminar</span>` : '')
         + (sinValorar ? ` · <span style="color:#FFD27A">${sinValorar} sin valorar</span>` : '');
       animarNumero(document.getElementById('k-expo'), Number(texto(expoDolar)), v => fmtUSD(v.toFixed(0)), fmtUSD(texto(expoDolar)));
@@ -396,39 +393,21 @@
           </div>`).join('');
       }
 
-      // ---------- Alertas (provisional: las vistas SQL llegan en la fase 6) ----------
-      const alertas = [];
-      for (const { p, c } of filas) {
-        const d = diasHasta(p.fecha_vencimiento);
-        if (d <= 30) alertas.push({ sev: d <= 15 ? 'alta' : 'media', icono: 'ti-calendar-due',
-          titulo: `${p.codigo} vence ${d < 0 ? 'hace ' + -d + ' días' : d === 0 ? 'hoy' : 'en ' + d + ' días'}`,
-          detalle: `${INSTR[p.tipo_instrumento] ?? p.tipo_instrumento} de ${c?.nombre ?? ''} · ${fmtFecha(p.fecha_vencimiento)}`, orden: d });
+      // ---------- Alertas (vista SQL hedge.v_alerta, migración 009) ----------
+      const rAl = await pAlertas;
+      if (rAl.error) {
+        const falta = /v_alerta/.test(rAl.error?.message ?? '');
+        document.getElementById('alertas-total').textContent = 'Sin datos';
+        document.getElementById('alertas').innerHTML = `<p class="error-tarjeta">${falta ? 'Falta la vista de alertas: corre la migración 009 en Supabase.' : esc(mensajeError(rAl.error))}</p>`;
+      } else {
+        const alertas = rAl.data;
+        marcarAlertas(cuentaUrgentes(alertas));
+        const vis = alertas.slice(0, 6);
+        document.getElementById('alertas-total').textContent = alertas.length ? `${alertas.length} activas` : 'Sin alertas';
+        document.getElementById('alertas').innerHTML = alertas.length
+          ? vis.map((a, i) => htmlAlerta(a, i)).join('') + (alertas.length > vis.length ? `<p style="margin:10px 0 0"><a href="${rutaApp('alertas.html')}">Ver las ${alertas.length} alertas</a></p>` : '')
+          : '<p class="vacio">Nada que atender hoy.</p>';
       }
-      for (const f of (rFac.data ?? [])) {
-        const d = diasHasta(f.fecha_vencimiento);
-        if (d <= 15) alertas.push({ sev: d < 0 ? 'alta' : 'media', icono: 'ti-file-alert',
-          titulo: d < 0 ? `Factura ${f.numero_factura} vencida hace ${-d} días` : `Factura ${f.numero_factura} vence ${d === 0 ? 'hoy' : 'en ' + d + ' días'}`,
-          detalle: `${fmtUSD(f.monto_usd)} por pagar · ${fmtFecha(f.fecha_vencimiento)}`, orden: d });
-      }
-      if (!trmFila || trmFila.fecha !== ctx.hoy) alertas.push({ sev: 'media', icono: 'ti-currency-dollar',
-        titulo: 'No hay TRM aprobada para hoy', detalle: trmFila ? `Se usa la del ${fmtFecha(trmFila.fecha)}; el MTM queda como preliminar.` : 'Sin TRM no se puede valorar.', orden: -1 });
-      if (sinValorar) alertas.push({ sev: 'alta', icono: 'ti-alert-triangle', titulo: `${sinValorar} posiciones sin valorar`,
-        detalle: filas.filter(f => f.err).map(f => `${f.p.codigo}: ${f.err}`).join(' · '), orden: -2 });
-      const nombresPend = ['coberturas', 'precios', 'facturas', 'novedades'];
-      const nombresUno = ['cobertura', 'precio', 'factura', 'novedad'];
-      rPend.forEach((r, i) => { if (!r.error && r.count > 0) alertas.push({ sev: 'info', icono: 'ti-checklist',
-        titulo: `${r.count} ${r.count === 1 ? nombresUno[i] : nombresPend[i]} por aprobar`, detalle: 'Capturadas por otros usuarios: puedes aprobarlas o rechazarlas.', orden: 100 + i }); });
-      alertas.sort((a, b) => ({ alta: 0, media: 1, info: 2 }[a.sev] - { alta: 0, media: 1, info: 2 }[b.sev]) || a.orden - b.orden);
-      const urgentes = alertas.filter(a => a.sev !== 'info').length;
-      marcarAlertas(urgentes);
-      document.getElementById('alertas-total').textContent = alertas.length ? `${alertas.length} activas` : 'Sin alertas';
-      document.getElementById('alertas').innerHTML = alertas.length ? alertas.map((a, i) => `
-        <div class="alerta sev-${a.sev} fila-aparecer" style="--i:${i}">
-          <span class="alerta-icono"><i class="ti ${a.icono}" aria-hidden="true"></i></span>
-          <div class="alerta-texto"><strong>${esc(a.titulo)}</strong><span>${esc(a.detalle)}</span></div>
-          <span class="etiqueta ${a.sev === 'alta' ? 'etiqueta-rechazada' : a.sev === 'media' ? 'etiqueta-pendiente' : ''}">${a.sev === 'alta' ? 'Urgente' : a.sev === 'media' ? 'Atención' : 'Para ti'}</span>
-        </div>`).join('') : '<p class="vacio">Nada que atender hoy.</p>';
-      if (location.hash === '#alertas') document.getElementById('c-alertas').scrollIntoView({ behavior: 'smooth' });
 
       // ---------- Tabla de posiciones ----------
       const filtro = document.getElementById('filtro-inst');

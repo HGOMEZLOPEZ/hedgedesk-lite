@@ -472,3 +472,17 @@ legend { font-size: .82rem; font-weight: 600; color: var(--c-suave); padding: 0 
 .btn-icono.peligro:hover { border-color: var(--c-neg); color: var(--c-neg); }
 .inactivo-fila td { opacity: .55; }
 .paginador { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: .85rem; color: var(--c-suave); }
+
+/* Alertas (dashboard, alertas.html) */
+.alerta { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--c-borde); }
+.alerta:last-child { border-bottom: none; }
+.alerta-icono { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 1.1rem; }
+.sev-alta .alerta-icono { background: var(--c-neg-fondo); color: var(--c-neg); }
+.sev-media .alerta-icono { background: var(--c-alerta-fondo); color: var(--c-alerta); }
+.sev-info .alerta-icono { background: var(--c-acento-suave); color: var(--c-acento); }
+.alerta-texto strong { display: block; font-size: .92rem; font-weight: 600; }
+.alerta-texto span { font-size: .8rem; color: var(--c-suave); }
+.sev-baja .alerta-icono { background: var(--c-tarjeta-2); color: var(--c-texto); }
+.alerta { grid-template-columns: 38px minmax(0, 1fr) auto; }
+.alerta-lado { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .alerta { grid-template-columns: 38px minmax(0, 1fr); } .alerta-lado { grid-column: 2; justify-content: flex-start; } }
