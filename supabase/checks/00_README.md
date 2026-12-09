@@ -24,6 +24,7 @@ Todo se corre en el SQL Editor de Supabase, salvo el check 07, que se corre desd
 | 13 | `migrations/010_hedge_usuarios.sql` | Nombres de usuarios y "por aprobar" sin lo propio (fase 7) |
 | 14 | `migrations/011_hedge_limpieza_operacion.sql` | **Solo al pasar a operación real:** respalda en `hedge_respaldo` y borra la operación de prueba |
 | 15 | `migrations/012_hedge_particion_niif9.sql` | Partición NIIF 9 ("lower of" en flujo de efectivo; valor razonable a resultados). Después: checks 05 y 11 |
+| 16 | `migrations/013_hedge_asignacion_cobertura.sql` | Asignación y reasignación de coberturas, facturas anuladas, pago con lo usado (parte B). Después: checks 12 y 11 |
 
 Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para deshacer todo: los `.down.sql` en orden inverso, de 008 a 001.
 
@@ -47,5 +48,6 @@ Si una migración falla a mitad, corre su `.down.sql` y vuelve a correrla. Para 
 | `09_alertas.sql` | Después de la migración 009 | Vista con security_invoker, sin acceso anon, alertas del día |
 | `10_usuarios.sql` | Después de la migración 010 | Función SECURITY DEFINER con search_path vacío, sin acceso anon |
 | `11_seguridad.sql` | Antes de producción (fase 8) | Columna `ok` en true en todas las filas. Escribe y deshace: no deja nada |
+| `12_asignacion.sql` | Después de la migración 013 | Columna `ok` en true en las 27 filas. Escribe y deshace: no deja nada |
 
 Pégame la salida de cada uno.
