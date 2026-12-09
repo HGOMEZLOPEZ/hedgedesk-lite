@@ -680,6 +680,7 @@
       if (k.soporte_path) acciones.unshift({ texto: 'Ver soporte', valor: 'soporte', icono: 'ti-paperclip' });
       if (escribe && k.status === 'pendiente' && mio) acciones.push({ texto: 'Eliminar', valor: 'eliminar', clase: 'btn-peligro', icono: 'ti-trash' }, { texto: 'Editar', valor: 'editar', clase: 'btn-primario', icono: 'ti-pencil' });
       if (escribe && k.status === 'pendiente' && !mio) acciones.push({ texto: 'Rechazar', valor: 'rechazar', icono: 'ti-x' }, { texto: 'Aprobar', valor: 'aprobar', clase: 'btn-primario', icono: 'ti-check' });
+      if (escribe && k.status !== 'rechazada') acciones.push({ texto: 'Otra novedad', valor: 'novedad', icono: 'ti-git-pull-request' });
       if (escribe && vig) acciones.push({ texto: 'Cerrar posición', valor: 'cierre', icono: 'ti-door-exit' }, { texto: 'Roll-over', valor: 'rollover', clase: 'btn-primario', icono: 'ti-refresh' });
 
       const prom = dialogo({ titulo: `${k.codigo} · ${INSTR[k.tipo_instrumento]} ${k.posicion}`, ancho: 900, contenido: nodo, acciones });
@@ -692,6 +693,7 @@
       if (r === 'rechazar') return rechazarItem('cob', k.id);
       if (r === 'rollover') return dialogoNovedad(k, 'rollover');
       if (r === 'cierre') return dialogoNovedad(k, 'cierre');
+      if (r === 'novedad') location.href = `novedades.html?cobertura=${k.id}&nueva=1`;
     }
 
     async function pintarDetalle(nodo, k, c) {

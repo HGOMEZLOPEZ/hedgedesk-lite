@@ -281,7 +281,7 @@
         const etq = f.estado === 'lista' && !escribe ? '<span class="etiqueta">Precios aprobados</span>' : ESTADO[f.estado];
         const estado = f.motivo ? `${etq}<small>${esc(f.motivo)}</small>` : etq;
         return `<tr class="fila-aparecer" style="--i:${i}" data-fila="${leg.id}">
-          <td class="celda"><span class="codigo">${esc(leg.codigo)}</span><small>${esc(INSTR[leg.tipo_instrumento] ?? leg.tipo_instrumento)} · ${esc(leg.posicion)}${leg.tipo !== 'apertura' ? ' · tras roll-over' : ''}</small></td>
+          <td class="celda"><span class="codigo">${esc(leg.codigo)}</span><small>${esc(INSTR[leg.tipo_instrumento] ?? leg.tipo_instrumento)} · ${esc(leg.posicion)}${leg.tipo === 'rollover_apertura' ? ' · tras roll-over' : leg.tipo === 'ajuste' ? ' · corregida' : ''}</small></td>
           <td><span class="sub-com">${ficha(c)}${esc(c?.nombre ?? '—')}</span></td>
           <td class="num">${esc(fmtNum(cubre, 0))} ${esc(c?.unidad_fisica ?? '')}</td>
           <td class="num">${strike}</td>
