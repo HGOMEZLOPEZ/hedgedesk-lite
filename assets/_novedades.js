@@ -16,6 +16,7 @@ export const TIPOS_NOVEDAD = {
   expiracion: { texto: 'Expiración', icono: 'ti-hourglass-empty', ayuda: 'El instrumento llega a su vencimiento y se liquida.' },
   margin_call: { texto: 'Margin call', icono: 'ti-cash', ayuda: 'Aporte (+) o devolución (−) de margen. Exige soporte.' },
   correccion: { texto: 'Corrección', icono: 'ti-eraser', ayuda: 'Corrige un dato de la pata vigente con un registro compensatorio.' },
+  reasignacion: { texto: 'Reasignación', icono: 'ti-arrows-exchange', ayuda: 'Mueve toda o parte de la cobertura a otra factura o contrato, o la libera.' },
   otro: { texto: 'Otro', icono: 'ti-note', ayuda: 'Nota sin efecto en el ledger.' },
 };
 
@@ -65,6 +66,14 @@ export function validarNovedad(n, cobertura, pata) {
     case 'correccion':
       if (!n.campo_corregido) add('campo_corregido', 'Elige el campo a corregir.');
       if (!n.valor_nuevo) add('valor_nuevo', 'Falta el valor nuevo.');
+      break;
+    case 'reasignacion':
+      if (!n.asignacion_origen_id && !n.factura_destino_id && !n.contrato_destino_id) add('destino', 'Elige de dónde sale y a dónde va (o liberar).');
+      if (n.cantidad != null && !(Number(n.cantidad) > 0)) add('cantidad', 'La cantidad a mover debe ser mayor que cero.');
+      if (!n.asignacion_origen_id && n.cantidad == null) add('cantidad', 'Indica cuánto de la parte sin asignar quieres asignar.');
+      if (!n.clasificacion_niif9) add('clasificacion_niif9', 'Indica si es operativa o redesignación.');
+      if (n.clasificacion_niif9 === 'redesignacion' && (n.objetivo_riesgo_nuevo ?? '').trim().length < 50) add('objetivo_riesgo_nuevo', 'La redesignación exige el nuevo objetivo de gestión de riesgo (mínimo 50 caracteres).');
+      if (n.nueva_designacion_desde && n.nueva_designacion_hasta && n.nueva_designacion_desde > n.nueva_designacion_hasta) add('nueva_designacion_hasta', 'La ventana termina antes de empezar.');
       break;
   }
   return e;

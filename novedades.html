@@ -79,12 +79,13 @@
     import { iniciarPagina } from './assets/_layout.js';
     import { esc, fmtNum, fmtUSD, fmtCOP, fmtFecha, claseSigno, puedeEscribir, mensajeError, leerTodo } from './assets/_supabase.js';
     import { dialogo, confirmar, avisar, leerDecimal, vistaPreviaNumero, errorCampo, limpiarErrores, texto, opciones, campo } from './assets/_ui.js';
-    import { valorar, sumar, texto as decTexto } from './assets/_mtm.js';
+    import { valorar, sumar, comparar, multiplicar, texto as decTexto } from './assets/_mtm.js';
+    import { leerAsignaciones, vigenteHoy, libre, disponible, sugerirClasificacion, fmtCantidad, CLASIF_NIIF9 } from './assets/_asignaciones.js';
     import { urlSoporte, nombreSoporte } from './assets/_soportes.js';
     import { TIPOS_NOVEDAD, ESTADOS_NOVEDAD, validarNovedad, crearNovedad, aprobarNovedad, rechazarNovedad, archivarNovedad, eliminarNovedad } from './assets/_novedades.js';
 
     let ctx, supabase, escribe;
-    const st = { com: [], cob: [], patas: [], nov: [], precios: new Map(), perfiles: new Map() };
+    const st = { com: [], cob: [], patas: [], nov: [], asig: [], fac: [], ctr: [], precios: new Map(), perfiles: new Map() };
     const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', opcion_call: 'Opción call', opcion_put: 'Opción put', collar: 'Collar', fx_forward: 'Forward de divisa (NDF)' };
     const CON_PRIMA = ['opcion_call', 'opcion_put', 'collar'];
     const CAMPOS_CORR = { strike: 'Strike', strike_2: 'Strike 2 (call del collar)', cantidad: 'Cantidad', prima_usd: 'Prima (USD)', numero_ticket: 'Número de ticket', fecha_vencimiento: 'Fecha de vencimiento' };
@@ -92,6 +93,10 @@
 
     const comPorId = (id) => st.com.find(c => c.id === id);
     const cobPorId = (id) => st.cob.find(k => k.id === id);
+    const facPorId = (id) => st.fac.find(f => f.id === id);
+    const ctrPorId = (id) => st.ctr.find(k => k.id === id);
+    const partidaTxt = (facId, ctrId) => facId ? `Factura ${facPorId(facId)?.numero_factura ?? '—'}` : ctrId ? `Contrato ${ctrPorId(ctrId)?.numero_contrato ?? '—'}` : null;
+    const origenTxt = (n) => { const a = st.asig.find(x => x.id === n.asignacion_origen_id); return a ? partidaTxt(a.factura_id, a.contrato_id) : 'Parte sin asignar'; };
     const fx = () => st.com.find(c => c.codigo === 'USDCOP');
     const ultimo = (cid) => st.precios.get(cid)?.[0] ?? null;
     const pataVigente = (cid) => st.patas.filter(p => p.cobertura_id === cid).sort((a, b) => (b.fecha_valor + b.created_at).localeCompare(a.fecha_valor + a.created_at))[0] ?? null;
@@ -118,6 +123,7 @@
         case 'cierre_anticipado': case 'ejercicio': case 'expiracion': return `A ${fmtPrecio(n.precio, c)}${n.cantidad ? ` · ${fmtNum(n.cantidad, 0)} ${c?.unidad_fisica ?? ''}` : ' · toda la posición'}`;
         case 'margin_call': return `${Number(n.monto_usd) >= 0 ? 'Aporte' : 'Devolución'} de ${fmtUSD(String(n.monto_usd).replace('-', ''), 2)}`;
         case 'correccion': return `${CAMPOS_CORR[n.campo_corregido] ?? n.campo_corregido}: ${n.valor_anterior ?? '—'} → ${n.valor_nuevo}`;
+        case 'reasignacion': return `${origenTxt(n)} → ${partidaTxt(n.factura_destino_id, n.contrato_destino_id) ?? 'liberada (sin partida)'} · ${n.cantidad ? fmtCantidad(n.cantidad, c) : 'todo lo disponible'} · ${CLASIF_NIIF9[n.clasificacion_niif9]?.texto ?? ''}`;
         default: return n.descripcion.length > 70 ? n.descripcion.slice(0, 70) + '…' : n.descripcion;
       }
     }
@@ -127,6 +133,8 @@
       if (/novedad_descripcion_chk/.test(m)) return 'La descripción debe tener al menos 10 caracteres.';
       if (/novedad_precio_chk/.test(m)) return 'El precio debe ser mayor que cero.';
       if (/novedad_cantidad_chk/.test(m)) return 'La cantidad debe ser mayor que cero.';
+      if (/novedad_objetivo_nuevo_chk/.test(m)) return 'El nuevo objetivo de gestión de riesgo debe tener al menos 50 caracteres.';
+      if (/novedad_destino_chk/.test(m)) return 'Elige un solo destino: una factura o un contrato.';
       return m || mensajeError(err);
     }
 
@@ -134,15 +142,18 @@
     async function cargar() {
       const desde = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
       try {
-        const [com, cob, patas, nov, pre, perf] = await Promise.all([
-          leerTodo(() => supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, factor_a_usd, decimales_cotizacion').order('codigo')),
-          leerTodo(() => supabase.from('cobertura').select('id, codigo, commodity_id, tipo_instrumento, posicion, cantidad, strike, strike_2, prima_usd, ratio_cobertura_pct, fecha_vencimiento, numero_ticket, status, estado').order('codigo')),
+        const [com, cob, patas, nov, pre, perf, asig, fac, ctr] = await Promise.all([
+          leerTodo(() => supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, unidad_comercial, factor_comercial_a_fisica, factor_a_usd, decimales_cotizacion').order('codigo')),
+          leerTodo(() => supabase.from('cobertura').select('id, codigo, commodity_id, riesgo_cubierto, tipo_instrumento, posicion, cantidad, strike, strike_2, prima_usd, ratio_cobertura_pct, fecha_inicio, fecha_vencimiento, designacion_desde, designacion_hasta, objetivo_riesgo, numero_ticket, status, estado').order('codigo')),
           leerTodo(() => supabase.from('v_posicion_vigente').select('*')),
           leerTodo(() => supabase.from('novedad').select('*').order('created_at', { ascending: false })),
           leerTodo(() => supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).gte('fecha', desde).order('fecha', { ascending: false })),
           supabase.rpc('usuarios_empresa'),
+          leerAsignaciones(),
+          leerTodo(() => supabase.from('factura').select('id, numero_factura, commodity_id, monto_usd, cantidad, fecha_vencimiento, status, status_pago, fecha_pago, anulacion_motivo').order('numero_factura')),
+          leerTodo(() => supabase.from('contrato_compra').select('id, numero_contrato, commodity_id, cantidad_total, fecha_fin, status').order('numero_contrato')),
         ]);
-        Object.assign(st, { com, cob, patas, nov });
+        Object.assign(st, { com, cob, patas, nov, asig, fac, ctr });
         st.precios = new Map();
         for (const p of pre) { if (!st.precios.has(p.commodity_id)) st.precios.set(p.commodity_id, []); st.precios.get(p.commodity_id).push(p); }
         for (const p of (perf.data ?? [])) st.perfiles.set(p.id, p.nombre || p.email);
@@ -222,6 +233,11 @@
         ['Registrada por', `${quien(n.created_by)} · ${fmtFecha(n.created_at)}`],
         ...(n.approved_by ? [[e === 'aplicada' ? 'Aprobada por' : 'Rechazada por', `${quien(n.approved_by)} · ${fmtFecha(n.approved_at)}`]] : []),
         ...(n.motivo_rechazo ? [['Motivo del rechazo', n.motivo_rechazo]] : []),
+        ...(n.tipo === 'reasignacion' && n.clasificacion_niif9 === 'redesignacion' ? [
+          ['Objetivo nuevo', n.objetivo_riesgo_nuevo ?? '—'],
+          ...(n.valor_anterior ? [['Objetivo anterior', n.valor_anterior]] : []),
+          ['Ventana nueva', `${n.nueva_designacion_desde ? fmtFecha(n.nueva_designacion_desde) : 'desde la fecha valor'} – ${n.nueva_designacion_hasta ? fmtFecha(n.nueva_designacion_hasta) : 'sin cambio'}`]] : []),
+        ...(n.nueva_designacion_hasta && n.tipo === 'rollover' ? [['Ventana de designación hasta', fmtFecha(n.nueva_designacion_hasta)]] : []),
       ];
       nodo.innerHTML = `<dl class="cuentas">${filas.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}<dt>Estado</dt><dd>${ETQ[e]}</dd></dl><div id="d-tx"></div>`;
       const acciones = [{ texto: 'Cerrar', valor: null }];
@@ -230,7 +246,14 @@
       if (escribe && n.status === 'pendiente' && !mio) acciones.push({ texto: 'Rechazar', valor: 'rechazar', icono: 'ti-x' }, { texto: 'Aprobar', valor: 'aprobar', clase: 'btn-primario', icono: 'ti-check' });
       if (escribe && n.status === 'rechazada') acciones.push({ texto: 'Archivar', valor: 'archivar', icono: 'ti-archive' });
       const p = dialogo({ titulo: `Novedad · ${k?.codigo ?? ''}`, ancho: 720, contenido: nodo, acciones });
-      if (e === 'aplicada') {
+      if (e === 'aplicada' && n.tipo === 'reasignacion') {
+        const c = comPorId(k?.commodity_id);
+        const tocadas = st.asig.filter(a => a.novedad_id === n.id || a.novedad_cierre_id === n.id);
+        nodo.querySelector('#d-tx').innerHTML = `<h3 style="font-size:.9rem;margin:0 0 8px">Efecto en las asignaciones</h3>
+          <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Partida</th><th class="num">Cantidad</th><th>Desde</th><th>Hasta</th><th>Qué pasó</th></tr></thead>
+          <tbody>${tocadas.map(a => `<tr><td>${esc(partidaTxt(a.factura_id, a.contrato_id))}</td><td class="num">${esc(fmtCantidad(a.cantidad, c))}</td><td>${fmtFecha(a.vigente_desde)}</td><td>${a.vigente_hasta ? fmtFecha(a.vigente_hasta) : 'vigente'}</td><td>${a.novedad_cierre_id === n.id ? 'Se cerró' : 'Se abrió'}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin filas.</td></tr>'}</tbody></table></div>
+          <p class="muted" style="font-size:.8rem">El ledger no cambia: una reasignación solo mueve a qué partida se atribuye el resultado.</p>`;
+      } else if (e === 'aplicada') {
         const { data, error } = await supabase.from('transaccion_derivado').select('tipo, fecha_valor, cantidad, strike, strike_2, precio_liquidacion, resultado_realizado_usd, monto_usd, notas, compensa_a, abre_posicion').eq('novedad_id', n.id).order('created_at');
         nodo.querySelector('#d-tx').innerHTML = error ? `<p class="error-tarjeta">${esc(mensajeError(error))}</p>` : data.length ? `<h3 style="font-size:.9rem;margin:0 0 8px">Efecto en el ledger</h3>
           <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Transacción</th><th>Fecha</th><th class="num">Cantidad</th><th class="num">Strike</th><th class="num">Precio liq.</th><th class="num">Resultado / monto USD</th></tr></thead>
@@ -298,7 +321,8 @@
           ${campo({ nombre: 'nuevo_strike', etiqueta: `${collar ? 'Nuevo strike put' : 'Nuevo strike'} (${c.unidad_cotizacion})`, requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' })}
           ${collar ? campo({ nombre: 'nuevo_strike_2', etiqueta: `Nuevo strike call (${c.unidad_cotizacion})`, requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' }) : ''}
           ${campo({ nombre: 'nueva_fecha_vencimiento', etiqueta: 'Nuevo vencimiento', tipo: 'date', requerido: true, attrs: `min="${ctx.hoy}"` })}
-          ${divisa ? '' : campo({ nombre: 'nuevo_contrato_futuro', etiqueta: 'Nuevo contrato futuro', attrs: 'maxlength="12" placeholder="Ej.: ZCK27" style="text-transform:uppercase"' })}`;
+          ${divisa ? '' : campo({ nombre: 'nuevo_contrato_futuro', etiqueta: 'Nuevo contrato futuro', attrs: 'maxlength="12" placeholder="Ej.: ZCK27" style="text-transform:uppercase"' })}
+          ${campo({ nombre: 'nueva_designacion_hasta', etiqueta: 'Ampliar la ventana de designación hasta', tipo: 'date', ayuda: k.designacion_hasta ? `Hoy termina el ${fmtFecha(k.designacion_hasta)}. Vacío = sin cambio.` : 'Opcional. Vacío = sin cambio.' })}`;
         case 'cierre_anticipado': case 'ejercicio': case 'expiracion':
           return `${precio('Precio de liquidación')}${cant(`Vacío = toda la posición (${fmtNum(pata.cantidad_vigente, 0)}). Menos = cierre parcial.`)}`;
         case 'margin_call':
@@ -309,8 +333,111 @@
               <select id="f-campo_corregido" name="campo_corregido">${opciones(camposOk, '', 'Elige el campo')}</select><span class="ayuda" id="valor-anterior"></span></div>
             ${campo({ nombre: 'valor_nuevo', etiqueta: 'Valor nuevo', requerido: true, attrs: 'autocomplete="off"' })}`;
         }
+        case 'reasignacion': return camposReasignacion(k);
         default: return '';
       }
+    }
+
+    // ---------------- reasignación ----------------
+    /** Orígenes: asignaciones vigentes con algo disponible, y la parte sin asignar. */
+    function origenes(k) {
+      const c = comPorId(k.commodity_id);
+      const lista = st.asig.filter(a => a.cobertura_id === k.id && vigenteHoy(a))
+        .map(a => ({ a, disp: disponible(a, facPorId) }))
+        .filter(x => comparar(x.disp, 0) > 0)
+        .map(x => [x.a.id, `${partidaTxt(x.a.factura_id, x.a.contrato_id)} · asignado ${fmtCantidad(x.a.cantidad, c)}${x.disp !== String(x.a.cantidad) ? ` · libre tras el pago ${fmtCantidad(x.disp, c)}` : ''}`, x.disp]);
+      const l = libre(st.asig, k);
+      if (comparar(l, 0) > 0) lista.push(['', `Parte sin asignar · ${fmtCantidad(l, c)}`, l]);
+      return lista;
+    }
+    function destinos(k) {
+      const precio = k.riesgo_cubierto === 'precio_commodity';
+      const facs = st.fac.filter(f => f.status === 'aprobada' && f.status_pago === 'pendiente' && !f.anulacion_motivo && (!precio || f.commodity_id === k.commodity_id));
+      const ctrs = precio ? st.ctr.filter(x => x.status === 'activo' && x.commodity_id === k.commodity_id) : [];
+      return [...facs.map(f => ['f:' + f.id, `Factura ${f.numero_factura} · USD ${fmtNum(f.monto_usd, 2)} · vence ${fmtFecha(f.fecha_vencimiento)}`]),
+              ...ctrs.map(x => ['k:' + x.id, `Contrato ${x.numero_contrato} · ${fmtNum(x.cantidad_total, 2)} t · hasta ${fmtFecha(x.fecha_fin)}`]),
+              ['libre', 'Ninguna: liberar (queda sin asignar)']];
+    }
+    function camposReasignacion(k) {
+      const ori = origenes(k), des = destinos(k);
+      const ventana = k.designacion_hasta ? `${fmtFecha(k.designacion_desde ?? k.fecha_inicio)} – ${fmtFecha(k.designacion_hasta)}` : 'no registrada';
+      return `<div class="campo ancho-total"><label for="f-origen">De dónde sale <span class="req" aria-hidden="true">*</span></label>
+          <select id="f-origen" name="origen">${ori.length ? opciones(ori.map(([v, t]) => [v || 'libre', t]), ori[0][0] || 'libre') : '<option value="">No hay nada disponible para mover</option>'}</select></div>
+        <div class="campo ancho-total"><label for="f-destino">A dónde va <span class="req" aria-hidden="true">*</span></label>
+          <select id="f-destino" name="destino">${opciones(des, '', 'Elige la factura o el contrato')}</select>
+          <span class="ayuda">${k.riesgo_cubierto === 'tipo_cambio' ? 'Una cobertura de dólar se asigna a facturas aprobadas por pagar.' : 'Facturas por pagar y contratos activos del mismo commodity.'}</span></div>
+        ${campo({ nombre: 'cantidad', etiqueta: `Cantidad a mover (${comPorId(k.commodity_id)?.unidad_fisica ?? ''})`, ayuda: 'Vacío = todo lo disponible del origen.', attrs: 'inputmode="decimal" autocomplete="off"' })}
+        <fieldset class="ancho-total" style="border:0;padding:0;margin:0"><legend style="font-weight:500;font-size:.9rem;margin-bottom:6px">Clasificación NIIF 9 <span class="req" aria-hidden="true">*</span></legend>
+          <div class="opciones-radio">${Object.entries(CLASIF_NIIF9).map(([v, x]) => `<label class="opcion"><input type="radio" name="clasificacion_niif9" value="${v}"><span><strong>${esc(x.texto)}</strong><small class="muted">${esc(x.ayuda)}</small></span></label>`).join('')}</div>
+          <span class="ayuda" id="sugerencia">Ventana de designación: ${esc(ventana)}.</span></fieldset>
+        <div id="redesig" class="ancho-total" hidden>
+          <div class="campo"><label for="f-objetivo_riesgo_nuevo">Nuevo objetivo de gestión de riesgo <span class="req" aria-hidden="true">*</span></label>
+            <textarea id="f-objetivo_riesgo_nuevo" name="objetivo_riesgo_nuevo" rows="3" maxlength="1000"></textarea>
+            <span class="ayuda" id="obj-cuenta">0 / 50 caracteres mínimo. El objetivo actual queda guardado en la novedad.</span></div>
+          <div class="form-rejilla">
+            ${campo({ nombre: 'nueva_designacion_desde', etiqueta: 'Nueva ventana desde', tipo: 'date', ayuda: 'Vacío = la fecha valor.' })}
+            ${campo({ nombre: 'nueva_designacion_hasta', etiqueta: 'Nueva ventana hasta', tipo: 'date', ayuda: 'Vacío = sin cambio.' })}
+          </div></div>
+        <div id="sobre" class="ancho-total" aria-live="polite"></div>`;
+    }
+
+    /** Cuánto queda en la partida destino tras mover; aviso (no bloqueo) si se pasa. */
+    function avisoSobrecobertura(k, destino, mover) {
+      if (!destino || destino === 'libre' || mover == null) return null;
+      const c = comPorId(k.commodity_id), id = destino.slice(2);
+      if (destino.startsWith('f:')) {
+        const f = facPorId(id); if (!f) return null;
+        const ya = st.asig.filter(a => a.factura_id === id && vigenteHoy(a) && cobPorId(a.cobertura_id)?.riesgo_cubierto === 'tipo_cambio').reduce((t, a) => sumar(t, a.cantidad), '0');
+        if (k.riesgo_cubierto !== 'tipo_cambio') return null;
+        const total = sumar(ya, mover);
+        return comparar(total, f.monto_usd) > 0 ? `La factura ${f.numero_factura} quedaría cubierta por USD ${fmtNum(decTexto(total, 2), 2)} sobre un monto de USD ${fmtNum(f.monto_usd, 2)}. Se puede registrar, pero saldrá la alerta de sobrecobertura.` : null;
+      }
+      const x = ctrPorId(id); if (!x || !c?.factor_comercial_a_fisica) return null;
+      const ya = st.asig.filter(a => a.contrato_id === id && vigenteHoy(a)).reduce((t, a) => sumar(t, a.cantidad), '0');
+      // misma tolerancia que la alerta (1 %) por la conversión t ↔ bu/st
+      const total = sumar(ya, mover), tope = multiplicar(multiplicar(x.cantidad_total, c.factor_comercial_a_fisica), '1.01');
+      return comparar(total, tope) > 0 ? `El contrato ${x.numero_contrato} quedaría cubierto por ${fmtCantidad(decTexto(total, 4), c)} sobre ${fmtNum(x.cantidad_total, 2)} t. Se puede registrar, pero saldrá la alerta de sobrecobertura.` : null;
+    }
+
+    /** Conecta el formulario de reasignación: sugerencia NIIF 9, redesignación y aviso de sobrecobertura. */
+    function prepararReasignacion(form, k) {
+      const el = form.elements;
+      let tocada = false;
+      const fechaDestino = () => {
+        const d = el.destino.value;
+        if (d.startsWith('f:')) return facPorId(d.slice(2))?.fecha_vencimiento ?? null;
+        if (d.startsWith('k:')) return ctrPorId(d.slice(2))?.fecha_fin ?? null;
+        return null;
+      };
+      const cantidadMover = () => {
+        const q = leerDecimal(el.cantidad.value);
+        if (q != null && !Number.isNaN(q)) return q;
+        const o = origenes(k).find(([v]) => (v || 'libre') === el.origen.value);
+        return o ? o[2] : null;
+      };
+      const actualizar = () => {
+        // el destino no puede ser la misma partida del origen (la base también lo rechaza)
+        const ao = st.asig.find(x => x.id === el.origen?.value);
+        const mismo = ao ? (ao.factura_id ? 'f:' + ao.factura_id : 'k:' + ao.contrato_id) : 'libre';
+        for (const o of el.destino.options) o.disabled = o.value !== '' && o.value === mismo;
+        if (el.destino.value === mismo) el.destino.value = '';
+        const s = sugerirClasificacion(k, el.destino.value && el.destino.value !== 'libre' ? fechaDestino() : null);
+        form.querySelector('#sugerencia').innerHTML = `<i class="ti ti-bulb" aria-hidden="true"></i> Sugerencia: <strong>${esc(CLASIF_NIIF9[s.clasif].texto)}</strong>. ${esc(s.motivo)}`;
+        if (!tocada) form.querySelectorAll('input[name="clasificacion_niif9"]').forEach(r => { r.checked = r.value === s.clasif; });
+        const redes = form.querySelector('input[name="clasificacion_niif9"]:checked')?.value === 'redesignacion';
+        form.querySelector('#redesig').hidden = !redes;
+        const aviso = avisoSobrecobertura(k, el.destino.value, cantidadMover());
+        form.querySelector('#sobre').innerHTML = aviso ? `<div class="aviso aviso-alerta"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>${esc(aviso)}</div></div>` : '';
+      };
+      el.origen?.addEventListener('change', actualizar);
+      el.destino.addEventListener('change', actualizar);
+      el.cantidad.addEventListener('input', actualizar);
+      form.querySelectorAll('input[name="clasificacion_niif9"]').forEach(r => r.addEventListener('change', () => { tocada = true; actualizar(); }));
+      el.objetivo_riesgo_nuevo.addEventListener('input', () => {
+        const n = el.objetivo_riesgo_nuevo.value.trim().length;
+        form.querySelector('#obj-cuenta').textContent = `${n} / 50 caracteres mínimo. El objetivo actual queda guardado en la novedad.`;
+      });
+      actualizar();
     }
 
     function valorActual(campoC, k, pata) {
@@ -321,7 +448,7 @@
       }
     }
 
-    async function nuevaNovedad(cobId = '') {
+    async function nuevaNovedad(cobId = '', tipoInicial = null) {
       const elegibles = st.cob.filter(k => k.status !== 'rechazada');
       const contenido = `
         <div class="campo"><label for="f-cobertura_id">Cobertura <span class="req" aria-hidden="true">*</span></label>
@@ -347,7 +474,9 @@
           const estado = () => { const k = cobPorId(el.cobertura_id.value); return { k, pata: k ? pataVigente(k.id) : null, tipo: form.querySelector('input[name="tipo"]:checked')?.value ?? null }; };
           const pintarTipos = () => {
             const { k, pata } = estado();
-            const previo = form.querySelector('input[name="tipo"]:checked')?.value;
+            const caja = form.querySelector('#tipos');
+            const previo = form.querySelector('input[name="tipo"]:checked')?.value ?? caja.dataset.inicial;
+            delete caja.dataset.inicial;
             const c = comPorId(k?.commodity_id);
             form.querySelector('#pata-info').textContent = !k ? '' : pata
               ? `Pata vigente: ${k.posicion} ${fmtNum(pata.cantidad_vigente, 0)} ${c?.unidad_fisica ?? ''} a ${fmtPrecio(pata.strike, c)}${pata.strike_2 ? ' / ' + fmtPrecio(pata.strike_2, c) : ''} · vence ${fmtFecha(k.fecha_vencimiento)}`
@@ -362,6 +491,7 @@
             const caja = form.querySelector('#campos-tipo');
             caja.innerHTML = k && tipo ? camposTipo(tipo, k, pata) : '';
             ['precio', 'cantidad', 'nuevo_strike', 'nuevo_strike_2', 'monto_usd'].forEach(n => el[n] && vistaPreviaNumero(el[n]));
+            if (k && tipo === 'reasignacion') prepararReasignacion(form, k);
             form.querySelector('#soporte-ayuda').textContent = tipo === 'margin_call' ? 'Obligatorio para margin call. PDF, PNG o JPG, máximo 10 MB.' : 'PDF, PNG o JPG, máximo 10 MB.';
             el.campo_corregido?.addEventListener('change', () => {
               const v = valorActual(el.campo_corregido.value, k, pata);
@@ -388,6 +518,7 @@
             } catch (e) { caja.innerHTML = `<small>${esc(e.message)}</small>`; }
           };
           el.cobertura_id.addEventListener('change', pintarTipos);
+          if (tipoInicial) form.querySelector('#tipos').dataset.inicial = tipoInicial;
           form.querySelector('#tipos').addEventListener('change', pintarCampos);
           form.addEventListener('input', (e) => { if (['precio', 'cantidad'].includes(e.target.name)) calc(); });
           pintarTipos();
@@ -409,6 +540,30 @@
             nuevo_contrato_futuro: el.nuevo_contrato_futuro ? (texto(form, 'nuevo_contrato_futuro')?.toUpperCase() ?? null) : null,
           });
           if (tipo === 'margin_call') d.monto_usd = leer('monto_usd');
+          if (tipo === 'rollover' && el.nueva_designacion_hasta?.value) d.nueva_designacion_hasta = el.nueva_designacion_hasta.value;
+          let avisoSobre = null;
+          if (tipo === 'reasignacion') {
+            const o = el.origen?.value ?? '', dst = el.destino.value;
+            if (!el.origen || o === '') throw errorCampo(form, 'origen', 'No hay nada disponible para mover en esta cobertura.');
+            if (!dst) throw errorCampo(form, 'destino', 'Elige a dónde va: una factura, un contrato o liberar.');
+            if (o === 'libre' && dst === 'libre') throw errorCampo(form, 'destino', 'La parte sin asignar ya está libre: elige una factura o un contrato.');
+            Object.assign(d, {
+              asignacion_origen_id: o === 'libre' ? null : o,
+              factura_destino_id: dst.startsWith('f:') ? dst.slice(2) : null,
+              contrato_destino_id: dst.startsWith('k:') ? dst.slice(2) : null,
+              cantidad: leer('cantidad'),
+              clasificacion_niif9: form.querySelector('input[name="clasificacion_niif9"]:checked')?.value ?? null,
+            });
+            if (d.clasificacion_niif9 === 'redesignacion') Object.assign(d, {
+              objetivo_riesgo_nuevo: texto(form, 'objetivo_riesgo_nuevo'),
+              nueva_designacion_desde: el.nueva_designacion_desde.value || null,
+              nueva_designacion_hasta: el.nueva_designacion_hasta.value || null,
+            });
+            if (Number.isNaN(d.cantidad)) throw errorCampo(form, 'cantidad', 'No es un número válido.');
+            const disp = origenes(k).find(([v]) => (v || 'libre') === o)?.[2];
+            if (d.cantidad != null && !Number.isNaN(d.cantidad) && disp != null && comparar(d.cantidad, disp) > 0) throw errorCampo(form, 'cantidad', `Solo hay ${fmtCantidad(disp, c)} disponibles en el origen.`);
+            avisoSobre = avisoSobrecobertura(k, dst, d.cantidad ?? disp);
+          }
           if (tipo === 'correccion') {
             d.campo_corregido = el.campo_corregido.value || null;
             let v = texto(form, 'valor_nuevo');
@@ -427,6 +582,7 @@
           const archivo = el.soporte.files[0] ?? null;
           const errores = validarNovedad({ ...d, _archivo: archivo }, k, pata);
           if (errores.length) throw errorCampo(form, errores[0].campo, errores.map(x => x.mensaje).join(' '));
+          if (avisoSobre && !await confirmar('Partida destino sobrecubierta', `<p>${esc(avisoSobre)}</p><p>¿Registrar la reasignación de todas formas?</p>`, { textoSi: 'Registrar', icono: 'ti-send' })) return false;
           try { await crearNovedad({ datos: d, archivo, empresaId: ctx.perfil.empresa_id }); }
           catch (e) { throw new Error(traducir(e)); }
           avisar(`${TIPOS_NOVEDAD[tipo].texto} de ${k.codigo} registrada. Otro operador o administrador debe aprobarla.`);
@@ -456,7 +612,7 @@
       if (escribe) {
         const b = document.getElementById('btn-nueva'); b.hidden = false;
         b.addEventListener('click', () => nuevaNovedad(document.getElementById('f-cob').value));
-        if (params.get('nueva') === '1') nuevaNovedad(params.get('cobertura') ?? '');
+        if (params.get('nueva') === '1') nuevaNovedad(params.get('cobertura') ?? '', params.get('tipo'));
       }
     }
   </script>

@@ -68,7 +68,7 @@
           <label class="sr-only" for="f-estado">Estado</label>
           <select id="f-estado" class="compacto">
             <option value="porpagar">Por pagar</option><option value="vencida">Vencidas</option><option value="pagada">Pagadas</option>
-            <option value="pendiente">Por aprobar</option><option value="rechazada">Rechazadas</option><option value="">Todas</option>
+            <option value="pendiente">Por aprobar</option><option value="rechazada">Rechazadas</option><option value="anulada">Anuladas</option><option value="">Todas</option>
           </select>
           <label class="sr-only" for="f-prov">Proveedor</label>
           <select id="f-prov" class="compacto"><option value="">Todos los proveedores</option></select>
@@ -92,9 +92,10 @@
     import { esc, fmtNum, fmtUSD, fmtCOP, fmtFecha, diasHasta, claseDias, claseSigno, puedeEscribir, esAdmin, mensajeError, leerTodo } from './assets/_supabase.js';
     import { dialogo, confirmar, avisar, leerDecimal, vistaPreviaNumero, errorCampo, limpiarErrores, texto, opciones, campo } from './assets/_ui.js';
     import { valorar, sumar, restar, multiplicar, dividir, comparar, texto as decTexto } from './assets/_mtm.js';
+    import { leerAsignaciones, vigenteEn, vigenteHoy, libre, paraLiquidarFactura, proporcion, fmtCantidad } from './assets/_asignaciones.js';
 
     let ctx, supabase, escribe;
-    const st = { com: [], cps: [], contratos: [], fac: [], cob: [], tx: [], patas: [], precios: new Map(), perfiles: new Map() };
+    const st = { com: [], cps: [], contratos: [], fac: [], cob: [], tx: [], patas: [], asig: [], precios: new Map(), perfiles: new Map() };
     const CERO = '0';
     const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', opcion_call: 'Opción call', opcion_put: 'Opción put', collar: 'Collar', fx_forward: 'Forward de divisa (NDF)' };
     const CIERRES = ['rollover_cierre', 'cierre', 'ejercicio', 'expiracion'];
@@ -111,7 +112,7 @@
 
     /** Estado de pago derivado: pendiente de aprobación, rechazada, pagada, vencida o por pagar. */
     function estadoFactura(f) {
-      if (f.status !== 'aprobada') return f.status;
+      if (f.status !== 'aprobada') return f.status;   // pendiente, rechazada o anulada
       if (f.status_pago === 'pagada') return 'pagada';
       return f.fecha_vencimiento < ctx.hoy ? 'vencida' : 'porpagar';
     }
@@ -121,7 +122,9 @@
       pagada: '<span class="etiqueta etiqueta-aprobada">Pagada</span>',
       vencida: '<span class="etiqueta etiqueta-rechazada">Vencida</span>',
       porpagar: '<span class="etiqueta">Por pagar</span>',
+      anulada: '<span class="etiqueta">Anulada</span>',
     };
+    const ETQ_ANUL = '<span class="etiqueta etiqueta-pendiente">Anulación por aprobar</span>';
 
     function traducir(err) {
       const m = String(err?.message ?? '');
@@ -129,6 +132,7 @@
       if (/factura_fechas_chk/.test(m)) return 'El vencimiento no puede ser anterior a la fecha de emisión.';
       if (/factura_pago_chk/.test(m)) return 'Para marcarla como pagada se necesitan fecha de pago, TRM y monto en pesos mayores que cero.';
       if (/factura_monto_chk/.test(m)) return 'El monto en USD debe ser mayor que cero.';
+      if (/factura_anulacion_chk/.test(m)) return 'El motivo de la anulación debe tener al menos 10 caracteres.';
       if (/otro proveedor/.test(m)) return 'El contrato elegido es de otro proveedor. Elige un contrato del mismo proveedor de la factura.';
       return mensajeError(err);
     }
@@ -137,7 +141,7 @@
     async function cargar() {
       const desde = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
       try {
-        const [com, cps, cts, fac, cob, tx, patas, pre, perf] = await Promise.all([
+        const [com, cps, cts, fac, cob, tx, patas, pre, perf, asig] = await Promise.all([
           leerTodo(() => supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, unidad_comercial, factor_a_usd, factor_comercial_a_fisica, decimales_cotizacion').order('tipo').order('codigo')),
           leerTodo(() => supabase.from('contraparte').select('id, nombre, tipo, activo').order('nombre')),
           leerTodo(() => supabase.from('contrato_compra').select('id, numero_contrato, commodity_id, proveedor_id, cantidad_total, precio_referencia_usd, fecha_fin, status').order('numero_contrato')),
@@ -147,8 +151,9 @@
           leerTodo(() => supabase.from('v_posicion_vigente').select('*')),
           leerTodo(() => supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).gte('fecha', desde).order('fecha', { ascending: false })),
           supabase.rpc('usuarios_empresa'),
+          leerAsignaciones(),
         ]);
-        Object.assign(st, { com, cps, contratos: cts, fac, cob, tx, patas });
+        Object.assign(st, { com, cps, contratos: cts, fac, cob, tx, patas, asig });
         st.precios = new Map();
         for (const p of pre) { if (!st.precios.has(p.commodity_id)) st.precios.set(p.commodity_id, []); st.precios.get(p.commodity_id).push(p); }
         for (const p of (perf.data ?? [])) st.perfiles.set(p.id, p.nombre || p.email);
@@ -185,25 +190,30 @@
 
     // ---------------- por aprobar ----------------
     function pintarPendientes() {
-      const items = st.fac.filter(f => f.status === 'pendiente').sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const items = st.fac.filter(f => f.status === 'pendiente' || (f.status === 'aprobada' && f.anulacion_motivo))
+        .sort((a, b) => (a.anulacion_solicitada_at ?? a.created_at).localeCompare(b.anulacion_solicitada_at ?? b.created_at));
       const n = document.getElementById('n-pend');
       n.textContent = items.length ? `${items.length} pendiente${items.length > 1 ? 's' : ''}` : 'Al día';
       n.className = 'etiqueta ' + (items.length ? 'etiqueta-pendiente' : 'etiqueta-aprobada');
       document.getElementById('filas-pend').innerHTML = items.length ? items.map((f, i) => {
-        const mio = f.created_by === ctx.user.id;
+        const anul = f.status === 'aprobada';
+        const mio = anul ? f.anulacion_solicitada_por === ctx.user.id : f.created_by === ctx.user.id;
         let acc = '';
-        if (escribe && !mio) acc = `<div class="acciones-fila">
+        if (escribe && !mio) acc = anul ? `<div class="acciones-fila">
+          <button type="button" class="btn btn-peligro btn-chico" data-anular="${f.id}"><i class="ti ti-ban" aria-hidden="true"></i>Anular</button>
+          <button type="button" class="btn btn-secundario btn-chico" data-descartar="${f.id}"><i class="ti ti-x" aria-hidden="true"></i>Descartar</button></div>`
+          : `<div class="acciones-fila">
           <button type="button" class="btn btn-primario btn-chico" data-aprobar="${f.id}"><i class="ti ti-check" aria-hidden="true"></i>Aprobar</button>
           <button type="button" class="btn btn-secundario btn-chico" data-rechazar="${f.id}"><i class="ti ti-x" aria-hidden="true"></i>Rechazar</button></div>`;
         else if (escribe && mio) acc = '<span class="nota-propia">Lo aprueba otro usuario</span>';
         return `<tr class="fila-aparecer" style="--i:${i}">
-          <td><button type="button" class="btn-codigo" data-abrir="${f.id}">${esc(f.numero_factura)}</button></td>
+          <td><button type="button" class="btn-codigo" data-abrir="${f.id}">${esc(f.numero_factura)}</button>${anul ? `<small class="muted" style="display:block">Anulación: ${esc(f.anulacion_motivo)}</small>` : ''}</td>
           <td>${esc(cpPorId(f.proveedor_id)?.nombre ?? '—')}</td>
           <td class="num">${esc(fmtUSD(f.monto_usd, 2))}</td>
           <td>${fmtFecha(f.fecha_vencimiento)}</td>
-          <td>${esc(quien(f.created_by))}</td>
+          <td>${esc(quien(anul ? f.anulacion_solicitada_por : f.created_by))}</td>
           <td>${acc}</td></tr>`;
-      }).join('') : '<tr><td colspan="6" class="vacio">No hay facturas por aprobar.</td></tr>';
+      }).join('') : '<tr><td colspan="6" class="vacio">No hay facturas ni anulaciones por aprobar.</td></tr>';
     }
 
     // ---------------- listado ----------------
@@ -236,7 +246,7 @@
           <td class="num">${pt ? esc(fmtNum(decTexto(pt), 2)) : '—'}</td>
           <td class="celda">${vence}</td>
           <td class="celda">${f.status_pago === 'pagada' ? `${fmtFecha(f.fecha_pago)}<small>TRM ${esc(fmtCOP(f.trm_pago, 2))}</small>` : '—'}</td>
-          <td>${ETQ[e]}</td></tr>`;
+          <td>${ETQ[e]}${f.anulacion_motivo && e !== 'anulada' ? '<br>' + ETQ_ANUL : ''}</td></tr>`;
       }).join('') : `<tr><td colspan="9" class="vacio">${st.fac.length ? 'Ninguna factura con ese filtro.' : 'Todavía no hay facturas.'}${escribe ? ' Usa "Nueva factura".' : ''}</td></tr>`;
     }
 
@@ -283,52 +293,67 @@
       const filaCob = (k, r, extra = '') => `<tr><td><span class="btn-codigo" style="text-decoration:none">${esc(k.codigo)}</span><br><small class="muted">${esc(INSTR[k.tipo_instrumento])} · ${esc(k.posicion)} · ${k.estado === 'vigente' ? 'vigente' : 'cerrada'}</small></td>${extra}
         <td class="num ${claseSigno(r.realUSD)}">${esc(fmtUSD(r.realUSD, 2))}</td><td class="num ${claseSigno(r.mtmUSD)}">${r.err ? `<small class="negativo">${esc(r.err)}</small>` : esc(fmtUSD(r.mtmUSD, 2))}</td><td class="num ${claseSigno(r.totUSD)}"><strong>${esc(fmtUSD(r.totUSD, 2))}</strong></td></tr>`;
 
-      // ---- precio (commodity): coberturas del contrato ----
+      // ---- precio (commodity): coberturas asignadas al contrato en la fecha de corte
+      //      (pagada: fecha de pago; por pagar: hoy), repartidas por toneladas; más
+      //      las de precio asignadas directo a la factura ----
       let precio;
-      const cobsPrecio = ct ? st.cob.filter(k => k.contrato_id === ct.id && k.commodity_id === f.commodity_id) : [];
+      const corte = f.status_pago === 'pagada' ? f.fecha_pago : ctx.hoy;
+      const cobPorId = (id) => st.cob.find(k => k.id === id);
+      const asigCt = ct ? st.asig.filter(a => a.contrato_id === ct.id && vigenteEn(a, corte) && cobPorId(a.cobertura_id)?.commodity_id === f.commodity_id) : [];
+      const asigFacPrecio = paraLiquidarFactura(st.asig, f).filter(x => cobPorId(x.a.cobertura_id)?.riesgo_cubierto === 'precio_commodity');
       let atribuido = null;
-      if (!ct) precio = '<p class="explica">La factura no tiene contrato: no hay coberturas de precio asociadas.</p>';
-      else if (!cobsPrecio.length) precio = `<p class="explica">El contrato ${esc(ct.numero_contrato)} no tiene coberturas de precio aprobadas.</p>`;
+      if (!asigCt.length && !asigFacPrecio.length) precio = `<p class="explica">${ct ? `El contrato ${esc(ct.numero_contrato)} no tiene coberturas de precio asignadas al ${fmtFecha(corte)}.` : 'La factura no tiene contrato ni coberturas de precio asignadas.'}</p>`;
       else {
-        const res = cobsPrecio.map(k => ({ k, r: resultadoCobertura(k, trm) }));
-        const totalCt = res.reduce((a, x) => sumar(a, x.r.totUSD), CERO);
-        const cubiertas = cobsPrecio.reduce((a, k) => sumar(a, dividir(multiplicar(k.cantidad, k.ratio_cobertura_pct), multiplicar(100, c.factor_comercial_a_fisica), 4)), CERO);
-        const puede = f.cantidad && ct.cantidad_total;
-        atribuido = puede ? t2(dividir(multiplicar(totalCt, f.cantidad), ct.cantidad_total, 2)) : null;
+        const parte = (a, cant) => { const k = cobPorId(a.cobertura_id), r = resultadoCobertura(k, trm), p = proporcion(cant, k);
+          return { k, a, r, cant, totUSD: t2(multiplicar(r.totUSD, p)), realUSD: t2(multiplicar(r.realUSD, p)), mtmUSD: t2(multiplicar(r.mtmUSD, p)) }; };
+        const res = asigCt.map(a => parte(a, a.cantidad));
+        const resF = asigFacPrecio.map(x => parte(x.a, x.cantidad));
+        const totalCt = res.reduce((a, x) => sumar(a, x.totUSD), CERO);
+        const directo = resF.reduce((a, x) => sumar(a, x.totUSD), CERO);
+        const cubiertas = asigCt.reduce((a, x) => sumar(a, dividir(x.cantidad, c.factor_comercial_a_fisica, 4)), CERO);
+        const puede = ct && f.cantidad && ct.cantidad_total;
+        const deCt = puede ? t2(dividir(multiplicar(totalCt, f.cantidad), ct.cantidad_total, 2)) : null;
+        atribuido = (puede || resF.length) ? t2(sumar(deCt ?? 0, directo)) : null;
         const pct = puede ? decTexto(dividir(multiplicar(f.cantidad, 100), ct.cantidad_total, 2)) : null;
         const pf = f.cantidad ? t2(dividir(f.monto_usd, f.cantidad, 2)) : null;
         const pe = f.cantidad && atribuido != null ? t2(dividir(restar(f.monto_usd, atribuido), f.cantidad, 2)) : null;
-        const prelim = res.some(x => x.r.prelim && x.r.vigente);
+        const prelim = [...res, ...resF].some(x => x.r.prelim && x.r.vigente);
+        const fila = (x, dondeTxt) => filaCob(x.k, { realUSD: x.realUSD, mtmUSD: x.mtmUSD, totUSD: x.totUSD, err: x.r.err },
+          `<td class="num">${esc(fmtCantidad(x.cant, c))}<br><small class="muted">${esc(dondeTxt)}</small></td>`);
         precio = `
-          <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Cobertura</th><th class="num">Realizado</th><th class="num">MTM vigente</th><th class="num">Total USD</th></tr></thead>
-          <tbody>${res.map(x => filaCob(x.k, x.r)).join('')}</tbody></table></div>
+          <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Cobertura</th><th class="num">Asignado</th><th class="num">Realizado</th><th class="num">MTM vigente</th><th class="num">Total USD</th></tr></thead>
+          <tbody>${res.map(x => fila(x, 'al contrato')).join('')}${resF.map(x => fila(x, 'a esta factura')).join('')}</tbody></table></div>
           <dl class="cuentas" style="margin-top:10px">
-            <dt>Contrato ${esc(ct.numero_contrato)}</dt><dd>${esc(fmtNum(ct.cantidad_total, 2))} t · cubiertas ${esc(fmtNum(decTexto(cubiertas), 2))} t</dd>
-            <dt>Resultado de las coberturas del contrato</dt><dd class="${claseSigno(t2(totalCt))}">${esc(fmtUSD(t2(totalCt), 2))}</dd>
-            ${puede ? `<dt>Parte de esta factura (${esc(fmtNum(f.cantidad, 2))} t = ${esc(fmtNum(pct, 2))} %)</dt><dd class="${claseSigno(atribuido)}">${esc(fmtUSD(atribuido, 2))}</dd>` : '<dt>Parte de esta factura</dt><dd>Sin cantidad en la factura o el contrato</dd>'}
+            ${ct && res.length ? `<dt>Contrato ${esc(ct.numero_contrato)}</dt><dd>${esc(fmtNum(ct.cantidad_total, 2))} t · asignadas ${esc(fmtNum(decTexto(cubiertas), 2))} t</dd>
+            <dt>Resultado atribuido al contrato</dt><dd class="${claseSigno(t2(totalCt))}">${esc(fmtUSD(t2(totalCt), 2))}</dd>
+            ${puede ? `<dt>Parte de esta factura (${esc(fmtNum(f.cantidad, 2))} t = ${esc(fmtNum(pct, 2))} %)</dt><dd class="${claseSigno(deCt)}">${esc(fmtUSD(deCt, 2))}</dd>` : '<dt>Parte de esta factura</dt><dd>Sin cantidad en la factura o el contrato</dd>'}` : ''}
+            ${resF.length ? `<dt>Asignado directo a esta factura</dt><dd class="${claseSigno(t2(directo))}">${esc(fmtUSD(t2(directo), 2))}</dd>` : ''}
+            ${resF.length && res.length && puede ? `<dt>Total atribuido</dt><dd class="${claseSigno(atribuido)}">${esc(fmtUSD(atribuido, 2))}</dd>` : ''}
             ${pf ? `<dt>Precio de la factura</dt><dd>${esc(fmtUSD(pf, 2))} /t</dd>` : ''}
           </dl>
           ${pe ? `<div class="destacado"><span>Precio efectivo con cobertura</span><strong>${esc(fmtUSD(pe, 2))} /t</strong>
-            <small>Precio de la factura menos el resultado atribuido por tonelada. Reparto por toneladas sobre el contrato.${prelim ? ' Incluye MTM con precios que no son de hoy (preliminar).' : ''}</small></div>` : ''}`;
+            <small>Precio de la factura menos el resultado atribuido por tonelada. Cada cobertura aporta su resultado en proporción a lo asignado; el del contrato se reparte por toneladas.${prelim ? ' Incluye MTM con precios que no son de hoy (preliminar).' : ''}</small></div>` : ''}`;
       }
 
       // ---- dólar: coberturas de tipo de cambio asignadas a esta factura ----
-      const cobsFx = st.cob.filter(k => k.factura_id === f.id && comPorId(k.commodity_id)?.tipo === 'divisa');
+      const asigFx = paraLiquidarFactura(st.asig, f).filter(x => comPorId(st.cob.find(k => k.id === x.a.cobertura_id)?.commodity_id)?.tipo === 'divisa');
       const costoCOP = f.status_pago === 'pagada' ? f.monto_cop_pagado : (trm ? t2(multiplicar(f.monto_usd, trm.valor)) : null);
       let dolar;
-      if (!cobsFx.length) {
-        const previstas = st.cob.filter(k => !k.factura_id && !k.contrato_id && comPorId(k.commodity_id)?.tipo === 'divisa' && k.estado === 'vigente');
-        dolar = `<p class="explica">Ninguna cobertura de dólar está asignada a esta factura.${previstas.length ? ` ${esc(previstas.map(k => k.codigo).join(', '))} cubre${previstas.length > 1 ? 'n' : ''} pagos previstos sin factura asignada y no se atribuye${previstas.length > 1 ? 'n' : ''} aquí.` : ''}</p>
+      if (!asigFx.length) {
+        const previstas = st.cob.filter(k => comPorId(k.commodity_id)?.tipo === 'divisa' && k.estado === 'vigente' && Number(libre(st.asig, k)) > 0);
+        dolar = `<p class="explica">${f.status_pago === 'pagada' ? 'En el pago de esta factura no se usó ninguna cobertura de dólar.' : 'Ninguna cobertura de dólar está asignada a esta factura.'}${previstas.length && f.status_pago !== 'pagada' ? ` ${esc(previstas.map(k => k.codigo).join(', '))} tiene${previstas.length > 1 ? 'n' : ''} una parte sin asignar; para atribuirla aquí, regístrala como reasignación en Novedades.` : ''}</p>
           ${costoCOP ? `<dl class="cuentas"><dt>${f.status_pago === 'pagada' ? 'Pesos pagados' : 'Costo estimado en pesos'}</dt><dd>${esc(fmtCOP(costoCOP, 0))}</dd><dt>TRM</dt><dd>${esc(fmtCOP(f.status_pago === 'pagada' ? f.trm_pago : trm.valor, 2))}</dd></dl>` : ''}`;
       } else {
-        const res = cobsFx.map(k => ({ k, r: resultadoCobertura(k, trm) }));
+        // a cada cobertura le toca su resultado × (USD asignados o usados ÷ USD que cubre el instrumento)
+        const res = asigFx.map(({ a, cantidad }) => { const k = st.cob.find(x => x.id === a.cobertura_id), r = resultadoCobertura(k, trm);
+          return { k, cantidad, r: { ...r, totCOP: t2(multiplicar(r.totCOP, proporcion(cantidad, k))) } }; });
         const totCOP = res.reduce((a, x) => sumar(a, x.r.totCOP), CERO);
-        const usdCub = cobsFx.reduce((a, k) => sumar(a, dividir(multiplicar(k.cantidad, k.ratio_cobertura_pct), 100, 2)), CERO);
+        const usdCub = asigFx.reduce((a, x) => sumar(a, x.cantidad), CERO);
         const netoCOP = costoCOP ? t2(restar(costoCOP, totCOP)) : null;
         const trmEf = netoCOP ? t2(dividir(netoCOP, f.monto_usd, 2)) : null;
         dolar = `
-          <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Cobertura</th><th class="num">Strike</th><th class="num">Resultado COP</th></tr></thead>
-          <tbody>${res.map(x => `<tr><td>${esc(x.k.codigo)}<br><small class="muted">${esc(INSTR[x.k.tipo_instrumento])} · ${esc(x.k.posicion)} · ${x.k.estado}</small></td><td class="num">${esc(fmtCOP(x.k.strike, 2))}</td><td class="num ${claseSigno(x.r.totCOP)}">${x.r.err ? `<small class="negativo">${esc(x.r.err)}</small>` : esc(fmtCOP(x.r.totCOP, 0))}</td></tr>`).join('')}</tbody></table></div>
+          <div class="tabla-wrap"><table class="tabla tabla-mini"><thead><tr><th>Cobertura</th><th class="num">Strike</th><th class="num">${f.status_pago === 'pagada' ? 'USD usados en el pago' : 'USD asignados'}</th><th class="num">Resultado COP</th></tr></thead>
+          <tbody>${res.map(x => `<tr><td>${esc(x.k.codigo)}<br><small class="muted">${esc(INSTR[x.k.tipo_instrumento])} · ${esc(x.k.posicion)} · ${x.k.estado}</small></td><td class="num">${esc(fmtCOP(x.k.strike, 2))}</td><td class="num">${esc(fmtUSD(x.cantidad, 2))}</td><td class="num ${claseSigno(x.r.totCOP)}">${x.r.err ? `<small class="negativo">${esc(x.r.err)}</small>` : esc(fmtCOP(x.r.totCOP, 0))}</td></tr>`).join('')}</tbody></table></div>
           <dl class="cuentas" style="margin-top:10px">
             <dt>USD de la factura / USD cubiertos</dt><dd>${esc(fmtUSD(f.monto_usd, 2))} / ${esc(fmtUSD(t2(usdCub), 2))} (${esc(fmtNum(decTexto(dividir(multiplicar(usdCub, 100), f.monto_usd, 1)), 1))} %)</dd>
             <dt>${f.status_pago === 'pagada' ? 'Pesos pagados' : 'Costo estimado en pesos'}</dt><dd>${costoCOP ? esc(fmtCOP(costoCOP, 0)) : '—'}</dd>
@@ -360,6 +385,7 @@
           <dt>Estado</dt><dd>${ETQ[e]}</dd>
           <dt>Registrada por</dt><dd>${esc(quien(f.created_by))}${f.approved_by ? ` · ${f.status === 'rechazada' ? 'rechazó' : 'aprobó'} ${esc(quien(f.approved_by))}` : ''}</dd>
           ${f.motivo_rechazo ? `<dt>Motivo del rechazo</dt><dd>${esc(f.motivo_rechazo)}</dd>` : ''}
+          ${f.anulacion_motivo ? `<dt>${f.status === 'anulada' ? 'Anulada' : 'Anulación solicitada'}</dt><dd>${esc(f.anulacion_motivo)}<br><small class="muted">Solicitó ${esc(quien(f.anulacion_solicitada_por))} · ${fmtFecha(f.anulacion_solicitada_at)}${f.anulada_por ? ` · aprobó ${esc(quien(f.anulada_por))} · ${fmtFecha(f.anulada_at)}` : ''}</small></dd>` : ''}
           ${f.notas ? `<dt>Notas</dt><dd style="white-space:pre-wrap;text-align:left">${esc(f.notas)}</dd>` : ''}
         </dl>`;
       const acciones = [{ texto: 'Cerrar', valor: null }];
@@ -367,11 +393,16 @@
       if (escribe && f.status === 'pendiente' && mio) acciones.push({ texto: 'Eliminar', valor: 'eliminar', clase: 'btn-peligro', icono: 'ti-trash' });
       if (puedeEditar) acciones.push({ texto: 'Editar', valor: 'editar', icono: 'ti-pencil' });
       if (escribe && f.status === 'pendiente' && !mio) acciones.push({ texto: 'Rechazar', valor: 'rechazar', icono: 'ti-x' }, { texto: 'Aprobar', valor: 'aprobar', clase: 'btn-primario', icono: 'ti-check' });
-      if (escribe && f.status === 'aprobada' && f.status_pago === 'pendiente') acciones.push({ texto: 'Registrar pago', valor: 'pago', clase: 'btn-primario', icono: 'ti-cash' });
+      const porPagar = f.status === 'aprobada' && f.status_pago === 'pendiente';
+      if (escribe && porPagar && !f.anulacion_motivo) acciones.push({ texto: 'Solicitar anulación', valor: 'solicitar', icono: 'ti-ban' }, { texto: 'Registrar pago', valor: 'pago', clase: 'btn-primario', icono: 'ti-cash' });
+      if (escribe && porPagar && f.anulacion_motivo) {
+        if (f.anulacion_solicitada_por === ctx.user.id) acciones.push({ texto: 'Retirar solicitud de anulación', valor: 'descartar', icono: 'ti-arrow-back-up' });
+        else acciones.push({ texto: 'Descartar anulación', valor: 'descartar', icono: 'ti-x' }, { texto: 'Aprobar anulación', valor: 'anular', clase: 'btn-peligro', icono: 'ti-ban' });
+      }
       if (f.status === 'aprobada') acciones.splice(1, 0, { texto: 'Imprimir', valor: 'imprimir', icono: 'ti-printer' });
       const r = await dialogo({
         titulo: `Factura ${f.numero_factura}`, ancho: 900,
-        contenido: datos + (f.status === 'aprobada' ? `<h3 style="margin:4px 0 10px;font-size:1rem">Liquidación frente a las coberturas</h3>${liquidacionHtml(f)}` : '<p class="explica">La liquidación aparece cuando la factura está aprobada.</p>'),
+        contenido: datos + (f.status === 'anulada' ? '<p class="explica">Factura anulada: sale de "por pagar", de las alertas y de la exposición. No admite cambios.</p>' : f.status === 'aprobada' ? `<h3 style="margin:4px 0 10px;font-size:1rem">Liquidación frente a las coberturas</h3>${liquidacionHtml(f)}` : '<p class="explica">La liquidación aparece cuando la factura está aprobada.</p>'),
         acciones,
       });
       if (r === 'editar') formFactura(f);
@@ -379,6 +410,9 @@
       if (r === 'aprobar') aprobar(f.id);
       if (r === 'rechazar') rechazar(f.id);
       if (r === 'pago') registrarPago(f);
+      if (r === 'solicitar') solicitarAnulacion(f);
+      if (r === 'descartar') descartarAnulacion(f.id);
+      if (r === 'anular') aprobarAnulacion(f.id);
       if (r === 'imprimir') imprimir(f);
     }
 
@@ -507,6 +541,7 @@
           ${campo({ nombre: 'monto_cop_pagado', etiqueta: 'Monto pagado (COP)', requerido: true, attrs: 'inputmode="decimal" autocomplete="off"', ayuda: '<span id="cop-sug"></span>' })}
           <div class="campo ancho-total"><label for="f-notas">Notas</label><textarea id="f-notas" name="notas" rows="2" maxlength="500">${esc(f.notas ?? '')}</textarea></div>
         </div>
+        ${usosHtml(f)}
         <div class="aviso aviso-info"><i class="ti ti-info-circle" aria-hidden="true"></i><div>El pago no pasa por aprobación: lo aprobado es la factura. Revisa las cifras antes de guardar.</div></div>`;
       await dialogo({
         titulo: `Registrar pago · ${f.numero_factura}`, ancho: 620, contenido,
@@ -534,6 +569,7 @@
           el.trm_pago.addEventListener('input', sugerirCop);
           el.fecha_pago.addEventListener('change', buscarTrm);
           vistaPreviaNumero(el.trm_pago, 2); vistaPreviaNumero(el.monto_cop_pagado, 2);
+          form.querySelectorAll('[data-uso]').forEach(i => vistaPreviaNumero(i, 2));
           buscarTrm();
         },
         alEnviar: async (form) => {
@@ -548,13 +584,76 @@
           const dif = restar(d.monto_cop_pagado, esperado);
           const pct = Math.abs(Number(decTexto(dividir(multiplicar(dif, 100), esperado, 4))));
           if (pct > 1 && !await confirmar('El monto en pesos no cuadra', `<p>Monto USD × TRM = <strong>${esc(fmtCOP(t2(esperado), 2))}</strong>, pero digitaste <strong>${esc(fmtCOP(d.monto_cop_pagado, 2))}</strong> (diferencia ${esc(fmtNum(pct.toFixed(2), 2))} %).</p><p>¿Es correcto (por ejemplo, incluye costos bancarios)?</p>`, { textoSi: 'Sí, es correcto' })) return false;
-          const { data, error } = await supabase.from('factura').update(d).eq('id', f.id).eq('status', 'aprobada').eq('status_pago', 'pendiente').select('id');
+          // cuánto de cada cobertura asignada se usó en este pago (lo que no, queda libre para reasignar)
+          const usos = [];
+          for (const i of form.querySelectorAll('[data-uso]')) {
+            const a = st.asig.find(x => x.id === i.dataset.uso);
+            const q = i.value.trim() === '' ? String(a.cantidad) : leerDecimal(i.value);
+            if (q == null || Number.isNaN(q) || Number(q) < 0 || comparar(q, a.cantidad) > 0) throw errorCampo(form, i.name, `Debe estar entre 0 y lo asignado (${fmtNum(a.cantidad, 2)}).`);
+            usos.push({ asignacion_id: a.id, cantidad_usada: q });
+          }
+          const usd = usos.filter(u => esFx(u.asignacion_id)).reduce((t, u) => sumar(t, u.cantidad_usada), CERO);
+          if (comparar(usd, f.monto_usd) > 0 && !await confirmar('Se usa más de lo que vale la factura', `<p>Las coberturas de dólar usadas suman ${esc(fmtUSD(t2(usd), 2))}, más que los ${esc(fmtUSD(f.monto_usd, 2))} de la factura.</p><p>¿Es correcto?</p>`, { textoSi: 'Sí, es correcto' })) return false;
+          const { error } = await supabase.rpc('registrar_pago_factura', { p_factura_id: f.id, p_fecha_pago: d.fecha_pago, p_trm_pago: d.trm_pago, p_monto_cop_pagado: d.monto_cop_pagado, p_usos: usos });
           if (error) throw new Error(traducir(error));
-          if (!data.length) throw new Error('No se registró: la factura ya no está aprobada y pendiente de pago (otro usuario pudo registrarlo). Recarga la página.');
+          if ((d.notas ?? '') !== (f.notas ?? '')) {
+            const r2 = await supabase.from('factura').update({ notas: d.notas }).eq('id', f.id).select('id');
+            if (r2.error) avisar(`El pago quedó registrado, pero no se guardaron las notas: ${mensajeError(r2.error)}`, 'error', 8000);
+          }
           avisar(`Pago de la factura ${f.numero_factura} registrado.`);
           await cargar();
         },
       });
+    }
+
+    const esFx = (asignacionId) => { const a = st.asig.find(x => x.id === asignacionId), k = st.cob.find(x => x.id === a?.cobertura_id); return k?.riesgo_cubierto === 'tipo_cambio'; };
+
+    /** Campos "usado en el pago" de cada cobertura asignada hoy a la factura. */
+    function usosHtml(f) {
+      const vig = st.asig.filter(a => a.factura_id === f.id && vigenteHoy(a));
+      if (!vig.length) return '';
+      return `<div class="bloque" style="margin:4px 0 14px"><h3 style="font-size:.92rem;margin:0 0 6px">Coberturas usadas en este pago</h3>
+        <p class="muted" style="font-size:.8rem;margin:0 0 8px">Por defecto se usa todo lo asignado. Si pagaste con otros dólares, pon 0 o lo que de verdad usaste: lo que no se use queda libre para reasignar a otra factura.</p>
+        <div class="form-rejilla">${vig.map((a, i) => { const k = st.cob.find(x => x.id === a.cobertura_id), c = comPorId(k?.commodity_id);
+          return campo({ nombre: `uso_${i}`, etiqueta: `${k?.codigo ?? '—'} · asignado ${fmtCantidad(a.cantidad, c)}`, valor: a.cantidad, attrs: `inputmode="decimal" autocomplete="off" data-uso="${a.id}"`, ayuda: 'Vacío = todo lo asignado.' }); }).join('')}</div></div>`;
+    }
+
+    // ---------------- anulación (la solicita uno, la aprueba otro) ----------------
+    async function solicitarAnulacion(f) {
+      const vig = st.asig.filter(a => a.factura_id === f.id && vigenteHoy(a));
+      await dialogo({
+        titulo: `Solicitar anulación · ${f.numero_factura}`, ancho: 560,
+        contenido: `<div class="campo"><label for="f-motivo">Motivo de la anulación <span class="req" aria-hidden="true">*</span></label><textarea id="f-motivo" name="motivo" rows="3" maxlength="300" placeholder="Ej.: el proveedor la anuló y la reemplazó por la FA-123"></textarea><span class="ayuda">Mínimo 10 caracteres. Otro operador o administrador la aprueba.</span></div>
+          ${vig.length ? `<div class="aviso aviso-alerta"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>La factura tiene coberturas asignadas (${esc([...new Set(vig.map(a => st.cob.find(k => k.id === a.cobertura_id)?.codigo))].join(', '))}). Antes de aprobar la anulación hay que reasignarlas o liberarlas en Novedades.</div></div>` : ''}`,
+        acciones: [{ texto: 'Cancelar', valor: null }, { texto: 'Solicitar anulación', valor: 'ok', clase: 'btn-peligro', enviar: true, icono: 'ti-ban' }],
+        alEnviar: async (form) => {
+          const m = texto(form, 'motivo');
+          if (!m || m.length < 10) throw errorCampo(form, 'motivo', 'Escribe el motivo de la anulación (mínimo 10 caracteres).');
+          const { data, error } = await supabase.from('factura').update({ anulacion_motivo: m }).eq('id', f.id).select('id');
+          if (error) throw new Error(traducir(error));
+          if (!data.length) throw new Error('No se registró: la factura ya no está aprobada o no tienes alcance. Recarga la página.');
+          avisar(`Anulación de ${f.numero_factura} solicitada. Otro operador o administrador debe aprobarla.`);
+          await cargar();
+        },
+      });
+    }
+    async function descartarAnulacion(id) {
+      const f = st.fac.find(x => x.id === id);
+      if (!await confirmar(`Descartar la anulación de ${f.numero_factura}`, `<p>La factura sigue vigente y por pagar. Motivo que se descarta: <em>${esc(f.anulacion_motivo)}</em></p>`, { textoSi: 'Descartar' })) return;
+      const { data, error } = await supabase.from('factura').update({ anulacion_motivo: null }).eq('id', id).select('id');
+      if (error) { avisar(traducir(error), 'error', 8000); return; }
+      if (!data.length) { avisar('No se descartó: la factura cambió. Recarga la página.', 'error'); return; }
+      avisar(`Solicitud de anulación de ${f.numero_factura} descartada.`, 'info');
+      await cargar();
+    }
+    async function aprobarAnulacion(id) {
+      const f = st.fac.find(x => x.id === id);
+      if (!await confirmar(`Anular la factura ${f.numero_factura}`, `<p>${esc(cpPorId(f.proveedor_id)?.nombre ?? '')} · ${esc(fmtUSD(f.monto_usd, 2))}. Motivo: <em>${esc(f.anulacion_motivo)}</em></p><p>Solicitó ${esc(quien(f.anulacion_solicitada_por))}. La factura sale de "por pagar" y <strong>no se puede deshacer</strong>.</p>`, { textoSi: 'Anular', peligro: true, icono: 'ti-ban' })) return;
+      const { data, error } = await supabase.from('factura').update({ status: 'anulada' }).eq('id', id).select('id');
+      if (error) { avisar(traducir(error), 'error', 10000); return; }
+      if (!data.length) { avisar('No se anuló: la factura cambió. Recarga la página.', 'error'); return; }
+      avisar(`Factura ${f.numero_factura} anulada.`);
+      await cargar();
     }
 
     // ---------------- aprobación ----------------
@@ -607,6 +706,8 @@
         if (b.dataset.abrir) abrirDetalle(b.dataset.abrir);
         if (b.dataset.aprobar) aprobar(b.dataset.aprobar);
         if (b.dataset.rechazar) rechazar(b.dataset.rechazar);
+        if (b.dataset.anular) aprobarAnulacion(b.dataset.anular);
+        if (b.dataset.descartar) descartarAnulacion(b.dataset.descartar);
       });
       await cargar();
       const abrir = new URLSearchParams(location.search).get('factura');

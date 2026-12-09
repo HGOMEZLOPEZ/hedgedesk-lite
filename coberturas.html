@@ -118,9 +118,10 @@
     import { valorar, sumar, multiplicar, dividir, texto as decTexto, dec } from './assets/_mtm.js';
     import { subirSoporte, urlSoporte, validarArchivo, nombreSoporte } from './assets/_soportes.js';
     import { TIPOS_NOVEDAD, ESTADOS_NOVEDAD, validarNovedad, crearNovedad, aprobarNovedad, rechazarNovedad, eliminarNovedad } from './assets/_novedades.js';
+    import { leerAsignaciones, vigenteHoy, libre, fmtCantidad, ORIGEN_ASIGNACION, CLASIF_NIIF9 } from './assets/_asignaciones.js';
 
     let ctx, supabase, escribe;
-    const st = { com: [], cps: [], contratos: [], facturas: [], cob: [], patas: [], precios: new Map(), novPend: [], perfiles: new Map() };
+    const st = { com: [], cps: [], contratos: [], facturas: [], cob: [], patas: [], asig: [], precios: new Map(), novPend: [], perfiles: new Map() };
 
     const INSTR = { futuro: 'Futuro', forward: 'Forward', swap: 'Swap', opcion_call: 'Opción call', opcion_put: 'Opción put', collar: 'Collar', fx_forward: 'Forward de divisa (NDF)' };
     const INSTR_AGRO = ['futuro', 'forward', 'swap', 'opcion_call', 'opcion_put', 'collar'];
@@ -140,6 +141,7 @@
     const quien = (uid) => !uid ? 'Carga inicial (SQL)' : uid === ctx.user.id ? 'Tú' : (st.perfiles.get(uid) ?? 'Otro usuario');
     const num = (v) => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
     const cubre = (cantidad, ratio) => decTexto(dividir(multiplicar(cantidad, ratio), 100, 4));
+    const partidaDe = (facId, ctId) => facId ? `Factura ${fcPorId(facId)?.numero_factura ?? '—'}` : ctId ? `Contrato ${ctPorId(ctId)?.numero_contrato ?? '—'}` : null;
     const ultimoPrecio = (cid) => st.precios.get(cid)?.[0] ?? null;
     const trmFila = () => { const fx = st.com.find(c => c.codigo === 'USDCOP'); return fx ? ultimoPrecio(fx.id) : null; };
     const etiquetaEstado = (k) => {
@@ -170,6 +172,7 @@
       if (/cobertura_strike2_chk/.test(m)) return 'En un collar, el strike de la call (comprada) debe ser mayor que el de la put (vendida); en los demás instrumentos no va segundo strike.';
       if (/cobertura_prima_chk/.test(m)) return 'Solo las opciones y los collares llevan prima. Déjala en 0 para los demás instrumentos.';
       if (/cobertura_fechas_chk/.test(m)) return 'Las fechas no cuadran: inicio y contratación deben ser anteriores o iguales al vencimiento.';
+      if (/cobertura_designacion_chk/.test(m)) return 'La ventana de designación termina antes de empezar.';
       if (/cobertura_partida_texto_chk/.test(m)) return 'Si no eliges contrato ni factura, describe la partida cubierta (mínimo 10 caracteres).';
       return mensajeError(err);
     }
@@ -178,7 +181,7 @@
     async function cargar() {
       const desde = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
       try {
-        const [com, cps, cts, fcs, cob, patas, pre, nov, perf] = await Promise.all([
+        const [com, cps, cts, fcs, cob, patas, pre, nov, perf, asig] = await Promise.all([
           leerTodo(() => supabase.from('commodity').select('id, codigo, nombre, tipo, unidad_fisica, unidad_cotizacion, unidad_comercial, factor_a_usd, factor_comercial_a_fisica, decimales_cotizacion, activo').order('tipo').order('codigo')),
           leerTodo(() => supabase.from('contraparte').select('id, nombre, tipo, activo').order('nombre')),
           leerTodo(() => supabase.from('contrato_compra').select('id, numero_contrato, commodity_id, proveedor_id, cantidad_total, precio_referencia_usd, fecha_fin, status').order('numero_contrato')),
@@ -188,8 +191,9 @@
           leerTodo(() => supabase.from('precio_mercado').select('commodity_id, fecha, precio_spot').eq('status', 'aprobada').lte('fecha', ctx.hoy).gte('fecha', desde).order('fecha', { ascending: false })),
           leerTodo(() => supabase.from('novedad').select('*').eq('status', 'pendiente').order('created_at')),
           supabase.rpc('usuarios_empresa'),
+          leerAsignaciones(),
         ]);
-        Object.assign(st, { com, cps, contratos: cts, facturas: fcs, cob, patas, novPend: nov });
+        Object.assign(st, { com, cps, contratos: cts, facturas: fcs, cob, patas, novPend: nov, asig });
         st.precios = new Map();
         for (const p of pre) { if (!st.precios.has(p.commodity_id)) st.precios.set(p.commodity_id, []); st.precios.get(p.commodity_id).push(p); }
         for (const p of (perf.data ?? [])) st.perfiles.set(p.id, p.nombre || p.email);
@@ -278,6 +282,11 @@
         case 'cierre_anticipado': case 'ejercicio': case 'expiracion': return `Liquida a ${esc(fmtPrecio(n.precio, c))}${n.cantidad ? ` · ${esc(fmtCant(n.cantidad, c))}` : ' · toda la posición'}`;
         case 'margin_call': return `${fmtUSD(n.monto_usd, 2)}`;
         case 'correccion': return `${esc(n.campo_corregido)}: ${esc(n.valor_anterior ?? '—')} → ${esc(n.valor_nuevo)}`;
+        case 'reasignacion': {
+          const a = st.asig.find(x => x.id === n.asignacion_origen_id);
+          const de = a ? partidaDe(a.factura_id, a.contrato_id) : 'Parte sin asignar';
+          return `${esc(de)} → ${esc(partidaDe(n.factura_destino_id, n.contrato_destino_id) ?? 'liberada')} · ${esc(n.cantidad ? fmtCantidad(n.cantidad, c) : 'todo lo disponible')} · ${esc(CLASIF_NIIF9[n.clasificacion_niif9]?.texto ?? '')}`;
+        }
         default: return esc(n.descripcion);
       }
     }
@@ -415,7 +424,12 @@
             <span class="ayuda">Flujo de efectivo: compras futuras o pagos en USD previstos. Valor razonable: compromisos en firme con precio fijo.</span></div>
           <div class="campo"><label for="f-objetivo_riesgo">Objetivo y estrategia de gestión del riesgo <span class="req" aria-hidden="true">*</span></label>
             <textarea id="f-objetivo_riesgo" name="objetivo_riesgo" rows="5" maxlength="2000" aria-describedby="w-obj-cont" placeholder="Qué riesgo se cubre, de qué partida, con qué instrumento y por qué; cómo se medirá la efectividad.">${esc(p.objetivo_riesgo ?? '')}</textarea>
-            <span class="ayuda"><span class="contador-car" id="w-obj-cont" aria-live="polite"></span> Es la designación formal NIIF 9: la base de datos no acepta menos de ${MIN_OBJ} caracteres.</span></div>
+            <span class="ayuda"><span class="contador-car" id="w-obj-cont" aria-live="polite"></span> Es la designación formal NIIF 9: la base de datos no acepta menos de ${MIN_OBJ} caracteres.</span>
+            <button type="button" class="btn btn-secundario btn-chico" id="w-plantilla" style="margin-top:8px;align-self:flex-start"><i class="ti ti-file-text" aria-hidden="true"></i>Usar plantilla (grupo de pagos, prórroga y anticipo)</button></div>
+          <div class="form-rejilla">
+            ${campo({ nombre: 'designacion_desde', etiqueta: 'Ventana de designación desde', valor: p.designacion_desde ?? '', tipo: 'date', ayuda: 'Desde qué vencimiento de pagos o entregas cubre.' })}
+            ${campo({ nombre: 'designacion_hasta', etiqueta: 'Ventana de designación hasta', valor: p.designacion_hasta ?? '', tipo: 'date', ayuda: 'Recomendado: un trimestre. Con ella la app sugiere si una reasignación es operativa.' })}
+          </div>
           <div class="campo"><label for="f-notas">Notas internas</label><textarea id="f-notas" name="notas" rows="2" maxlength="500">${esc(p.notas ?? '')}</textarea></div>
         </div>
 
@@ -465,6 +479,11 @@
         form.querySelector('#w-sugerencia').addEventListener('click', (e) => {
           const b = e.target.closest('[data-usar]'); if (!b) return;
           form.elements.cantidad.value = b.dataset.usar; form.elements.cantidad.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        form.querySelector('#w-plantilla').addEventListener('click', async () => {
+          const ta = form.elements.objetivo_riesgo;
+          if (ta.value.trim() && !await confirmar('Reemplazar el objetivo', '<p>El texto que escribiste se reemplaza por la plantilla. Después puedes editarla.</p>', { textoSi: 'Reemplazar' })) return;
+          ta.value = plantillaObjetivo(form); contarObjetivo(form); ta.focus();
         });
         refrescar(form, 'inicio'); contarObjetivo(form); irPaso(form, 0);
       }
@@ -554,6 +573,24 @@
              <small>Con ${esc(c.nombre)} a ${esc(fmtPrecio(r.pr.precio_spot, c))} del ${fmtFecha(r.pr.fecha)}${r.preliminar ? ' (preliminar)' : ''}. Valor intrínseco, sin valor tiempo.</small>`;
       }
 
+      /** Designación contra un grupo de pagos o entregas, con prórroga y anticipo previstos (NIIF 9 §6.5.6). */
+      function plantillaObjetivo(form) {
+        const el = form.elements, fx = el.riesgo_cubierto.value === 'tipo_cambio', c = comElegido(form);
+        const cant = leerDecimal(el.cantidad.value), ratio = leerDecimal(el.ratio_cobertura_pct.value);
+        const cub = num(cant) && num(ratio) ? fmtNum(cubre(cant, ratio), fx ? 2 : 0) : '[cantidad]';
+        const desde = el.designacion_desde.value ? fmtFecha(el.designacion_desde.value) : '[desde]';
+        const hasta = el.designacion_hasta.value ? fmtFecha(el.designacion_hasta.value) : '[hasta]';
+        const instr = `${INSTR[el.tipo_instrumento.value] ?? 'instrumento'} ${el.posicion.value === 'Long' ? 'comprado' : 'vendido'}`;
+        const cp = cpPorId(el.contraparte_id.value)?.nombre ?? '[contraparte]';
+        const tipo = (NIIF9[el.tipo_cobertura_niif9.value] ?? 'flujo de efectivo').toLowerCase();
+        const que = fx
+          ? `Cubrir el riesgo de tipo de cambio USD/COP de los primeros USD ${cub} de pagos a proveedores de materia prima con vencimiento entre el ${desde} y el ${hasta}`
+          : `Cubrir el riesgo de precio de ${c?.nombre?.toLowerCase() ?? 'la materia prima'} de las primeras ${cub} ${c?.unidad_fisica ?? ''} de compras con entrega o fijación entre el ${desde} y el ${hasta}`;
+        return `${que}, mediante ${instr} con ${cp}, como cobertura de ${tipo}. `
+          + 'La tesorería puede prorrogar o anticipar el instrumento, o asignarlo a otra factura o contrato del mismo grupo, para alinearlo con la fecha real de pago o entrega, sin que eso termine la relación de cobertura. '
+          + 'La efectividad se mide por compensación de flujos (dollar-offset) acumulada desde la designación.';
+      }
+
       function contarObjetivo(form) {
         const n = (form.elements.objetivo_riesgo.value ?? '').trim().length;
         const el = form.querySelector('#w-obj-cont');
@@ -596,6 +633,9 @@
         }
         if (n === 2) {
           if ((form.elements.objetivo_riesgo.value ?? '').trim().length < MIN_OBJ) E('objetivo_riesgo', `El objetivo de riesgo necesita al menos ${MIN_OBJ} caracteres: es la designación NIIF 9.`);
+          if (/\[(cantidad|desde|hasta|contraparte)\]/.test(form.elements.objetivo_riesgo.value)) E('objetivo_riesgo', 'La plantilla todavía tiene datos por completar entre corchetes.');
+          const dd = form.elements.designacion_desde.value, dh = form.elements.designacion_hasta.value;
+          if (dd && dh && dd > dh) E('designacion_hasta', 'La ventana termina antes de empezar.');
         }
         if (n === 3) {
           const msg = validarArchivo(form.elements.soporte.files[0]);
@@ -627,6 +667,8 @@
           numero_ticket: texto(form, 'numero_ticket'),
           tipo_cobertura_niif9: form.elements.tipo_cobertura_niif9.value,
           objetivo_riesgo: form.elements.objetivo_riesgo.value.trim(),
+          designacion_desde: form.elements.designacion_desde.value || null,
+          designacion_hasta: form.elements.designacion_hasta.value || null,
           notas: texto(form, 'notas'),
         };
       }
@@ -644,6 +686,7 @@
           ...(CON_PRIMA.includes(d.tipo_instrumento) ? [['Prima', fmtUSD(d.prima_usd, 2)]] : []),
           ['Fechas', `contratada ${fmtFecha(d.fecha_contratacion)} · inicia ${fmtFecha(d.fecha_inicio)} · vence ${fmtFecha(d.fecha_vencimiento)}`],
           ['NIIF 9', NIIF9[d.tipo_cobertura_niif9]],
+          ['Ventana', d.designacion_hasta ? `${d.designacion_desde ? fmtFecha(d.designacion_desde) : 'desde el inicio'} – ${fmtFecha(d.designacion_hasta)}` : 'Sin ventana registrada'],
         ];
         form.querySelector('#w-resumen').innerHTML = filas.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b ?? '—')}</dd>`).join('');
       }
@@ -681,7 +724,7 @@
       if (escribe && k.status === 'pendiente' && mio) acciones.push({ texto: 'Eliminar', valor: 'eliminar', clase: 'btn-peligro', icono: 'ti-trash' }, { texto: 'Editar', valor: 'editar', clase: 'btn-primario', icono: 'ti-pencil' });
       if (escribe && k.status === 'pendiente' && !mio) acciones.push({ texto: 'Rechazar', valor: 'rechazar', icono: 'ti-x' }, { texto: 'Aprobar', valor: 'aprobar', clase: 'btn-primario', icono: 'ti-check' });
       if (escribe && k.status !== 'rechazada') acciones.push({ texto: 'Otra novedad', valor: 'novedad', icono: 'ti-git-pull-request' });
-      if (escribe && vig) acciones.push({ texto: 'Cerrar posición', valor: 'cierre', icono: 'ti-door-exit' }, { texto: 'Roll-over', valor: 'rollover', clase: 'btn-primario', icono: 'ti-refresh' });
+      if (escribe && vig) acciones.push({ texto: 'Reasignar', valor: 'reasignar', icono: 'ti-arrows-exchange' }, { texto: 'Cerrar posición', valor: 'cierre', icono: 'ti-door-exit' }, { texto: 'Roll-over', valor: 'rollover', clase: 'btn-primario', icono: 'ti-refresh' });
 
       const prom = dialogo({ titulo: `${k.codigo} · ${INSTR[k.tipo_instrumento]} ${k.posicion}`, ancho: 900, contenido: nodo, acciones });
       pintarDetalle(nodo, k, c);
@@ -694,6 +737,7 @@
       if (r === 'rollover') return dialogoNovedad(k, 'rollover');
       if (r === 'cierre') return dialogoNovedad(k, 'cierre');
       if (r === 'novedad') location.href = `novedades.html?cobertura=${k.id}&nueva=1`;
+      if (r === 'reasignar') location.href = `novedades.html?cobertura=${k.id}&nueva=1&tipo=reasignacion`;
     }
 
     async function pintarDetalle(nodo, k, c) {
@@ -720,7 +764,8 @@
           </dl></div>
           <div class="bloque"><h3>Partida y valoración</h3><dl class="resumen">
             <dt>Riesgo</dt><dd>${k.riesgo_cubierto === 'tipo_cambio' ? 'Tasa de cambio' : 'Precio del commodity'}</dd>
-            <dt>Partida</dt><dd>${ct ? `Contrato ${esc(ct.numero_contrato)} · ${fmtNum(ct.cantidad_total, 2)} ${esc(comPorId(ct.commodity_id)?.unidad_comercial ?? '')}` : fc ? `Factura ${esc(fc.numero_factura)} · ${fmtUSD(fc.monto_usd, 2)}` : esc(k.partida_cubierta ?? '—')}</dd>
+            <dt>Partida designada</dt><dd>${ct ? `Contrato ${esc(ct.numero_contrato)} · ${fmtNum(ct.cantidad_total, 2)} ${esc(comPorId(ct.commodity_id)?.unidad_comercial ?? '')}` : fc ? `Factura ${esc(fc.numero_factura)} · ${fmtUSD(fc.monto_usd, 2)}` : esc(k.partida_cubierta ?? '—')}</dd>
+            <dt>Ventana</dt><dd>${k.designacion_hasta ? `${fmtFecha(k.designacion_desde ?? k.fecha_inicio)} – ${fmtFecha(k.designacion_hasta)}` : '<span class="muted">Sin ventana registrada</span>'}</dd>
             <dt>Registró</dt><dd>${esc(quien(k.created_by))} <small class="muted">${fmtFecha(k.created_at)}</small></dd>
             ${k.approved_at ? `<dt>${k.status === 'rechazada' ? 'Rechazó' : 'Aprobó'}</dt><dd>${esc(quien(k.approved_by))} <small class="muted">${fmtFecha(k.approved_at)}</small></dd>` : ''}
             ${vig ? `<dt>MTM hoy</dt><dd>${!m ? '—' : m.err ? `<span class="negativo">${esc(m.err)}</span>` : `<strong class="${claseSigno(m.mtm_usd)}">${fmtUSD(m.mtm_usd, 2)}</strong>${m.preliminar ? ' <small class="preliminar">preliminar</small>' : ''}`}</dd>` : ''}
@@ -728,6 +773,7 @@
           </dl></div>
         </div>
         <div class="bloque" style="margin-bottom:16px"><h3>Designación NIIF 9 · ${esc(NIIF9[k.tipo_cobertura_niif9])} · ${k.status_niif9 === 'designada' ? 'designada' : 'discontinuada'}</h3><p class="objetivo">${esc(k.objetivo_riesgo)}</p></div>
+        ${bloqueAsignaciones(k, c)}
         <div class="bloque" style="margin-bottom:16px"><h3>Ledger de transacciones</h3>
           <div class="tabla-wrap"><table class="tabla tabla-mini"><caption class="sr-only">Transacciones de ${esc(k.codigo)}</caption>
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Pos.</th><th class="num">Cantidad</th><th class="num">Strike</th><th class="num">Liquidación</th><th class="num">Resultado USD</th></tr></thead>
@@ -762,6 +808,24 @@
       };
     }
 
+    /** Historial de asignaciones: a qué factura o contrato se atribuye la cobertura y desde cuándo. */
+    function bloqueAsignaciones(k, c) {
+      if (k.status !== 'aprobada') return '';
+      const filas = st.asig.filter(a => a.cobertura_id === k.id);
+      const l = libre(st.asig, k);
+      return `<div class="bloque" style="margin-bottom:16px"><h3>Asignación a facturas y contratos</h3>
+        <div class="tabla-wrap"><table class="tabla tabla-mini"><caption class="sr-only">Asignaciones de ${esc(k.codigo)}</caption>
+          <thead><tr><th>Partida</th><th class="num">Cantidad</th><th class="num">Usada en el pago</th><th>Desde</th><th>Hasta</th><th>Origen</th></tr></thead>
+          <tbody>${filas.length ? filas.map(a => `<tr${vigenteHoy(a) ? '' : ' class="muted"'}>
+            <td>${esc(partidaDe(a.factura_id, a.contrato_id))}</td>
+            <td class="num">${esc(fmtCantidad(a.cantidad, c))}</td>
+            <td class="num">${a.cantidad_usada == null ? '—' : esc(fmtCantidad(a.cantidad_usada, c))}</td>
+            <td>${fmtFecha(a.vigente_desde)}</td><td>${a.vigente_hasta ? fmtFecha(a.vigente_hasta) : '<span class="etiqueta etiqueta-aprobada">Vigente</span>'}</td>
+            <td>${esc(ORIGEN_ASIGNACION[a.origen] ?? a.origen)}</td></tr>`).join('')
+            : '<tr><td colspan="6" class="vacio">Sin asignaciones: la cobertura no está asignada a ninguna factura ni contrato.</td></tr>'}</tbody></table></div>
+        <p class="muted" style="font-size:.8rem;margin:8px 0 0">${Number(l) > 0 ? `Sin asignar: <strong>${esc(fmtCantidad(l, c))}</strong>. ` : 'Asignada por completo. '}La partida designada no cambia; para mover la cobertura usa <em>Reasignar</em> (otro usuario la aprueba).</p></div>`;
+    }
+
     async function verSoporte(ruta) {
       const w = window.open('', '_blank');
       try { const url = await urlSoporte(ruta); if (w) w.location = url; else location.assign(url); }
@@ -776,6 +840,7 @@
       const k = st.cob.find(x => x.id === n.cobertura_id), c = comPorId(k.commodity_id);
       const efecto = n.tipo === 'rollover' ? 'Se cierra la pata vigente, se abre la nueva y se actualizan strike y vencimiento, todo en una sola operación.'
         : ['cierre_anticipado', 'ejercicio', 'expiracion'].includes(n.tipo) ? 'Se registra el cierre en el ledger con su resultado realizado; si no queda posición, la cobertura pasa a cerrada.'
+        : n.tipo === 'reasignacion' ? `Se cierra la asignación de origen y se abre la de destino; el ledger no cambia.${n.clasificacion_niif9 === 'redesignacion' ? ' Es una redesignación: el objetivo de riesgo de la cobertura se reemplaza (el anterior queda en la novedad).' : ''}`
         : 'Se registra en el ledger.';
       const ok = await confirmar(`Aprobar ${TIPOS_NOVEDAD[n.tipo]?.texto.toLowerCase()} de ${k.codigo}`,
         `<p>${detalleNovedad(n, k, c)}</p><p class="muted">${esc(n.descripcion)}</p><p>Registrada por ${esc(quien(n.created_by))}. ${efecto} No se puede deshacer: una corrección posterior es otra novedad.</p>`,
@@ -865,7 +930,8 @@
             ${campo({ nombre: 'nuevo_strike', etiqueta: `${collar ? 'Nuevo strike put' : 'Nuevo strike'} (${c.unidad_cotizacion})`, requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' })}
             ${collar ? campo({ nombre: 'nuevo_strike_2', etiqueta: `Nuevo strike call (${c.unidad_cotizacion})`, requerido: true, attrs: 'inputmode="decimal" autocomplete="off"' }) : ''}
             ${campo({ nombre: 'nueva_fecha_vencimiento', etiqueta: 'Nuevo vencimiento', tipo: 'date', requerido: true, attrs: `min="${ctx.hoy}"` })}
-            ${fx ? '' : campo({ nombre: 'nuevo_contrato_futuro', etiqueta: 'Nuevo contrato futuro', valor: '', attrs: 'maxlength="12" placeholder="Ej.: ZCK27" style="text-transform:uppercase"' })}` : ''}
+            ${fx ? '' : campo({ nombre: 'nuevo_contrato_futuro', etiqueta: 'Nuevo contrato futuro', valor: '', attrs: 'maxlength="12" placeholder="Ej.: ZCK27" style="text-transform:uppercase"' })}
+            ${campo({ nombre: 'nueva_designacion_hasta', etiqueta: 'Ampliar la ventana de designación hasta', tipo: 'date', ayuda: k.designacion_hasta ? `Hoy termina el ${fmtFecha(k.designacion_hasta)}. Vacío = sin cambio.` : 'Opcional. Vacío = sin cambio.' })}` : ''}
           <div class="campo ancho-total"><label for="f-descripcion">Descripción <span class="req" aria-hidden="true">*</span></label>
             <textarea id="f-descripcion" name="descripcion" rows="2" maxlength="500" placeholder="${roll ? 'Ej.: se rueda de marzo a mayo por demora del embarque' : 'Ej.: se cierra porque el contrato físico se fijó'}"></textarea>
             <span class="ayuda">Mínimo 10 caracteres.</span></div>
@@ -906,6 +972,7 @@
             nuevo_strike_2: collar ? leerDecimal(form.elements.nuevo_strike_2.value) : null,
             nueva_fecha_vencimiento: form.elements.nueva_fecha_vencimiento.value || null,
             nuevo_contrato_futuro: form.elements.nuevo_contrato_futuro ? (texto(form, 'nuevo_contrato_futuro')?.toUpperCase() ?? null) : null,
+            ...(form.elements.nueva_designacion_hasta.value ? { nueva_designacion_hasta: form.elements.nueva_designacion_hasta.value } : {}),
           });
           for (const n of ['precio', 'cantidad', 'nuevo_strike', 'nuevo_strike_2']) if (Number.isNaN(datos[n])) throw errorCampo(form, n, 'No es un número válido.');
           if (datos.fecha_valor > ctx.hoy) throw errorCampo(form, 'fecha_valor', 'La fecha valor no puede ser futura.');
