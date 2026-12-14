@@ -308,6 +308,10 @@ body.cargando .app, body.cargando > main { visibility: hidden; }
   .pildoras { gap: 0; }
   .pildoras a, .pildoras button { padding: 8px 6px; }
 }
+/* Celular: no cabe; la ayuda sigue en el título y en el menú del avatar */
+@media (max-width: 480px) {
+  #btn-ayuda { display: none; }
+}
 @media (max-width: 1180px) {
   .pildoras { display: none; }
   .btn-menu { display: inline-grid; }

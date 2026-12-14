@@ -7,4 +7,4 @@ export const SUPABASE_KEY = 'sb_publishable_bUwXn3CLAOX3CONI3io-Nw_NTqeqAo9';
 export const ZONA_NEGOCIO = 'America/Bogota';
 // Texto opcional en Ayuda › A quién acudir (correo de soporte, extensión…). Vacío = no se muestra.
 // Es público, como todo este archivo. La lista de administradores sale sola de la base.
-export const CONTACTO_SOPORTE = '';
+export const CONTACTO_SOPORTE = 'Correo de soporte: hermanng@santaanitanapoles.com';
