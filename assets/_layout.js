@@ -114,6 +114,9 @@ function pintarLayout(ctx, pagina, titulo) {
   const resto = visibles.filter(m => !m.principal).map(m => itemMenu(m, pagina)).join('');
   const todas = visibles.map(m => itemMenu(m, pagina)).join('');
 
+  // Manual (ayuda.html): el ancla de cada pantalla es su id en MENU. Aquí solo se enlaza.
+  const ayuda = rutaApp('ayuda.html') + (MENU.some(m => m.id === pagina) ? '#' + pagina : '');
+
   const app = document.createElement('div');
   app.className = 'app';
   app.innerHTML = `
@@ -146,6 +149,8 @@ function pintarLayout(ctx, pagina, titulo) {
             <i class="ti ti-moon" aria-hidden="true"></i></button>
           <a class="btn-redondo" id="btn-alertas" href="${rutaApp('alertas.html')}" aria-label="Alertas">
             <i class="ti ti-bell" aria-hidden="true"></i><span class="punto" id="alertas-punto" hidden></span></a>
+          <a class="btn-redondo" id="btn-ayuda" href="${ayuda}" aria-label="Ayuda" title="Ayuda">
+            <i class="ti ti-help" aria-hidden="true"></i></a>
           <div class="mas">
             <button type="button" class="avatar" id="btn-usuario" aria-haspopup="true" aria-expanded="false" aria-controls="menu-usuario"
               aria-label="Menú de ${esc(nombre)}">${esc(iniciales(nombre))}</button>
@@ -153,6 +158,7 @@ function pintarLayout(ctx, pagina, titulo) {
               <li class="info-usuario"><strong>${esc(nombre)}</strong><span>${esc(rolTexto)}</span></li>
               <li class="info-usuario" style="padding-top:0"><span>${esc(ctx.user.email)}</span></li>
               <li class="separador" role="separator"></li>
+              <li><a href="${ayuda}"><i class="ti ti-help" aria-hidden="true"></i>Ayuda</a></li>
               <li><button type="button" id="btn-salir"><i class="ti ti-logout" aria-hidden="true"></i>Salir</button></li>
             </ul>
           </div>
@@ -160,7 +166,8 @@ function pintarLayout(ctx, pagina, titulo) {
       </header>
       <nav class="panel-movil" id="panel-movil" aria-label="Navegación"><ul>${todas}</ul></nav>
       <div class="cabecera-pagina">
-        <h1>${esc(titulo)}</h1>
+        <div class="titulo-ayuda"><h1>${esc(titulo)}</h1>
+          ${pagina === 'ayuda' ? '' : `<a class="enlace-ayuda no-imprimir" href="${ayuda}"><i class="ti ti-help" aria-hidden="true"></i>¿Cómo se usa esta pantalla?</a>`}</div>
         <div class="fecha-hoy">Hoy ${fmtFecha(ctx.hoy)} · ${esc(rolTexto)}</div>
       </div>
     </div>`;

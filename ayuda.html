@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ayuda · HedgeDesk Lite</title>
+  <!--
+    MANUAL DE USUARIO · ÚNICA FUENTE.
+    - El texto vive solo aquí. Las demás pantallas enlazan con #ancla, no copian texto.
+    - Anclas de pantalla = id del menú en assets/_layout.js (#precios, #coberturas, …).
+    - El índice, la numeración y el buscador salen solos de los títulos: basta con agregar
+      una <section class="cap"> (capítulo, h2) o un <article class="tema"> (tema, h3) con id.
+    - Al cambiar el texto, actualiza la constante ACTUALIZADO del script.
+  -->
+  <script src="assets/_tema.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/_styles.css">
+  <style>
+    .manual { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .lado { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 16px; scrollbar-width: thin; }
+    .lado .buscar { position: relative; }
+    .lado .buscar i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--c-suave); }
+    .lado .buscar input { padding-left: 36px; border-radius: 999px; }
+    .lado label { font-weight: 600; font-size: .85rem; display: block; margin-bottom: 6px; }
+    #resultado { font-size: .8rem; color: var(--c-suave); min-height: 1.3em; margin: 6px 2px 8px; }
+    .indice, .indice ol { list-style: none; margin: 0; padding: 0; }
+    .indice a { display: flex; gap: 8px; padding: 5px 10px; border-radius: 8px; color: var(--c-texto); text-decoration: none; font-size: .86rem; line-height: 1.35; }
+    .indice a:hover { background: var(--c-tarjeta-2); }
+    .indice a[aria-current="true"] { background: var(--c-acento-suave); font-weight: 600; }
+    .indice > li > a { font-weight: 600; margin-top: 4px; }
+    .indice ol a { padding-left: 20px; color: var(--c-suave); }
+    .indice ol a[aria-current="true"] { color: var(--c-texto); }
+    .indice .n { color: var(--c-suave); font-variant-numeric: tabular-nums; flex: none; font-weight: 500; }
+
+    .cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+    .cabeza-manual { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+    .cabeza-manual p { margin: 0; }
+    .rol-banner { display: flex; gap: 12px; align-items: flex-start; flex: 1 1 420px; }
+    .rol-banner > i { font-size: 1.5rem; color: var(--c-acento); }
+    .cap { padding: 26px 30px; scroll-margin-top: 14px; }
+    .cap h2 { font-size: 1.4rem; font-weight: 700; margin-bottom: 10px; }
+    .tema { border-top: 1px solid var(--c-borde); margin-top: 24px; padding-top: 22px; scroll-margin-top: 14px; }
+    .tema h3 { font-size: 1.15rem; margin-bottom: 8px; }
+    .cap h4 { font-size: .98rem; font-weight: 600; color: var(--c-titulo); margin: 18px 0 6px; }
+    [data-num]::before { content: attr(data-num) "  "; color: var(--c-suave); font-weight: 500; }
+    .cap p, .cap li { max-width: 78ch; }
+    .cap li { margin-bottom: 5px; }
+    .cap ul, .cap ol { margin: 0 0 12px; padding-left: 24px; }
+    .cap li > ul, .cap li > ol { margin: 5px 0 6px; }
+    .cap .tabla-wrap { margin: 8px 0 14px; }
+    .cap .tabla td { vertical-align: top; }
+    .cap .tabla td:first-child { font-weight: 500; }
+    .cap .tabla th.num { text-align: right; }
+    .cap blockquote { margin: 8px 0 14px; padding: 12px 16px; border-left: 4px solid var(--teal); background: var(--c-tarjeta-2); border-radius: 0 12px 12px 0; max-width: 80ch; }
+    .cap blockquote p:last-child { margin: 0; }
+    .cuenta { background: var(--c-tarjeta-2); border-radius: 12px; padding: 12px 16px; margin: 8px 0 14px; max-width: 80ch; }
+    .cuenta p:last-child, .cuenta ul:last-child { margin-bottom: 0; }
+    .ojo { max-width: 80ch; }
+    .rol { display: inline-block; font-size: .7rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; vertical-align: middle; letter-spacing: 0; background: var(--c-acento-suave); color: var(--c-texto); }
+    .rol-op::before { content: "Operador o administrador"; }
+    .rol-adm::before { content: "Solo administrador"; }
+    .rol-sup::before { content: "Solo administrador general"; }
+    .rol-adm { background: var(--c-alerta-fondo); color: var(--c-alerta); }
+    .rol-sup { background: var(--c-neg-fondo); color: var(--c-neg); }
+    .cap .rutina, .cap .contactos { list-style: none; padding: 0; }
+    .rutina li { padding: 0; }
+    .rutina label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: 12px; cursor: pointer; }
+    .rutina label:hover { background: var(--c-tarjeta-2); }
+    .rutina input { width: 18px; height: 18px; flex: none; margin-top: 2px; accent-color: var(--c-acento); }
+    .cap .contactos { display: flex; flex-wrap: wrap; gap: 8px; }
+    .contactos li { background: var(--c-tarjeta-2); border: 1px solid var(--c-borde); border-radius: 999px; padding: 6px 14px; margin: 0; }
+    mark { background: var(--amber); color: #2B1B00; border-radius: 3px; padding: 0 1px; }
+    mark.actual { outline: 3px solid var(--c-acento); }
+    .pie-manual { color: var(--c-suave); font-size: .82rem; text-align: center; margin: 0; }
+    .solo-papel { display: none; }
+    @media screen { .oculto { display: none !important; } }
+
+    @media (max-width: 1180px) {
+      .manual { grid-template-columns: minmax(0, 1fr); }
+      .lado { position: static; max-height: none; }
+      .lado .indice { columns: 2; column-gap: 20px; }
+      #caja-indice > summary { cursor: pointer; font-weight: 600; padding: 6px 2px; }
+    }
+    @media (min-width: 1181px) { #caja-indice > summary { display: none; } }
+    @media (max-width: 720px) { .cap { padding: 20px 18px; } .lado .indice { columns: 1; } }
+
+    @page { size: letter portrait; margin: 15mm 14mm 17mm;
+      @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt Inter, sans-serif; color: #5F5E5A; }
+      @bottom-left { content: "HedgeDesk Lite · Manual de usuario"; font: 8pt Inter, sans-serif; color: #5F5E5A; } }
+    @media print {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+      html, body { background: #fff !important; }
+      body { font-size: 9.5pt; }
+      .cabecera-pagina, .lado { display: none !important; }
+      .contenido { padding: 0; }
+      .marco, .manual, .cuerpo { display: block; }
+      .solo-papel { display: block; }
+      .portada h1 { font-size: 22pt; margin: 0 0 4px; }
+      .portada .indice { columns: 2; column-gap: 28px; margin-top: 18px; }
+      .portada .indice > li { margin-bottom: 8px; }
+      .portada .indice a { padding: 1px 0; font-size: 9.5pt; color: #000; }
+      .portada .indice ol a { padding-left: 14px; color: #333; }
+      .cap { border: none; box-shadow: none; padding: 0; break-inside: auto; break-before: page; border-radius: 0; animation: none !important; }
+      .cap.seguido { break-before: auto; break-inside: avoid; margin-top: 22px; }
+      .cap h2, .cap h3, .cap h4 { break-after: avoid; }
+      .cap p, .cap li, .cap blockquote, .cuenta, .ojo { max-width: none; }
+      .cap .tabla-wrap { break-inside: auto; overflow: visible; border-radius: 0; }
+      .cap .tabla { font-size: 8.5pt; }
+      .cap .tabla td, .cap .tabla th { padding: 5px 7px; white-space: normal; }
+      .cap .tabla tr, .cuenta, .cap blockquote, .aviso { break-inside: avoid; }
+      .cap .tabla thead { display: table-header-group; }
+      .cap a { color: inherit; text-decoration: none; }
+      mark { background: none; color: inherit; outline: none !important; padding: 0; }
+      .rol { border: 1px solid #999; }
+    }
+  </style>
+</head>
+<body class="cargando">
+  <main id="contenido" class="contenido">
+    <div class="manual">
+      <aside class="lado tarjeta no-imprimir" aria-label="Buscador y contenido del manual">
+        <label for="buscar">Buscar en el manual</label>
+        <div class="buscar"><i class="ti ti-search" aria-hidden="true"></i>
+          <input id="buscar" type="search" placeholder="Ej.: roll-over, TRM" autocomplete="off" aria-describedby="resultado"></div>
+        <div id="resultado" role="status"></div>
+        <details id="caja-indice" open><summary>Contenido</summary>
+          <nav aria-label="Contenido del manual"><ol class="indice" id="indice"></ol></nav></details>
+      </aside>
+
+      <div class="cuerpo" id="cuerpo">
+        <div class="tarjeta cabeza-manual no-imprimir" id="banner">
+          <div class="rol-banner"><i class="ti ti-user-check" aria-hidden="true"></i><div>
+            <p data-banner="consultor" hidden><strong>Tu rol: Consultor — esto puedes hacer:</strong> ver todas las pantallas y cifras de la empresa, abrir las fichas y los soportes, e imprimir los informes. No puedes registrar, aprobar ni cambiar nada. Lo que lleva una etiqueta de color lo hace otro rol.</p>
+            <p data-banner="operador" hidden><strong>Tu rol: Operador — esto puedes hacer:</strong> capturar precios, coberturas, facturas y novedades; aprobar o rechazar lo que registró otro usuario; registrar pagos, guardar la valoración y mantener los maestros. No puedes aprobar lo tuyo, borrar maestros ni cambiar la configuración.</p>
+            <p data-banner="admin" hidden><strong>Tu rol: Administrador — esto puedes hacer:</strong> todo lo del operador y además borrar maestros sin uso y cambiar la configuración. Tampoco puedes aprobar lo que tú registraste.</p>
+            <p data-banner="super" hidden><strong>Tu rol: Administrador general — esto puedes hacer:</strong> todo lo del administrador y además dar, cambiar o quitar el acceso de los usuarios. Tampoco puedes aprobar lo que tú registraste ni cambiar tus propios permisos.</p>
+          </div></div>
+          <button type="button" class="btn btn-secundario" id="btn-imprimir"><i class="ti ti-printer" aria-hidden="true"></i>Imprimir manual</button>
+        </div>
+
+        <div class="portada solo-papel">
+          <h1>Manual de usuario</h1>
+          <p>HedgeDesk Lite · <span id="p-empresa"></span><br><span data-pie></span></p>
+          <h2 style="margin-top:18px">Contenido</h2>
+          <ol class="indice" id="indice-papel"></ol>
+        </div>
+
+        <div class="tarjeta oculto no-imprimir" id="sin-resultados"><p style="margin:0" id="sin-texto"></p>
+          <button type="button" class="btn btn-enlace" id="btn-limpiar">Ver todo el manual</button></div>
+
+        <!-- ================= 1 ================= -->
+        <section class="cap tarjeta" id="primeros-pasos">
+          <h2>Primeros pasos</h2>
+          <p>HedgeDesk guarda las coberturas de maíz, soya, torta de soya y dólar de la empresa, las compara con los contratos y facturas que protegen, y calcula cuánto ganan o pierden con los precios del día.</p>
+
+          <article class="tema" id="entrar"><h3>Entrar a HedgeDesk</h3>
+            <ol>
+              <li>Abre <strong>hedgedesk-lite.vercel.app</strong> en el navegador.</li>
+              <li>Escribe tu <strong>Correo</strong> y tu <strong>Contraseña</strong>, y pulsa <strong>Ingresar</strong>.</li>
+              <li>Entras al Dashboard. Solo ves la información de tu empresa.</li>
+            </ol></article>
+
+          <article class="tema" id="contrasena"><h3>Si olvidaste la contraseña</h3>
+            <ol>
+              <li>En la pantalla de ingreso pulsa <strong>¿Olvidaste tu contraseña?</strong></li>
+              <li>Escribe tu correo y pulsa <strong>Enviar enlace</strong>. Puede tardar unos minutos; revisa también el spam.</li>
+              <li>Abre el enlace del correo, escribe la contraseña nueva dos veces (mínimo 8 caracteres) y pulsa <strong>Guardar contraseña</strong>.</li>
+            </ol>
+            <p>El enlace vence y sirve una sola vez. Si dice que ya venció, pide otro. Es el mismo camino para definir tu contraseña la primera vez.</p></article>
+
+          <article class="tema" id="roles"><h3>Qué puede hacer cada rol</h3>
+            <div class="tabla-wrap"><table class="tabla">
+              <thead><tr><th>Acción</th><th>Consultor</th><th>Operador</th><th>Administrador</th><th>Administrador general</th></tr></thead>
+              <tbody>
+                <tr><td>Ver pantallas, fichas e informes</td><td>Sí</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Capturar precios, coberturas, facturas y novedades</td><td>No</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Aprobar o rechazar lo que registró <em>otro</em></td><td>No</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Aprobar lo propio</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+                <tr><td>Registrar pagos y guardar la valoración del día</td><td>No</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Crear y editar maestros</td><td>No</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Borrar maestros y cambiar la configuración</td><td>No</td><td>No</td><td>Sí</td><td>Sí</td></tr>
+                <tr><td>Dar o quitar accesos</td><td>No</td><td>No</td><td>No</td><td>Sí</td></tr>
+              </tbody></table></div>
+            <p>En este manual, lo que no puede hacer todo el mundo lleva una etiqueta: <span class="rol rol-op"></span> <span class="rol rol-adm"></span> <span class="rol rol-sup"></span></p></article>
+
+          <article class="tema" id="menu"><h3>Moverte por la app</h3>
+            <ul>
+              <li><strong>Menú superior:</strong> Dashboard, Precios, Coberturas, MTM, Facturas y Novedades. El número ámbar junto a un nombre dice cuántos registros puedes aprobar allí.</li>
+              <li><strong>Más:</strong> Alertas, Informes, Maestros y Usuarios (este último, solo para el administrador general).</li>
+              <li><strong>Pantallas pequeñas:</strong> el menú se abre con el botón de tres líneas, arriba a la izquierda.</li>
+              <li><strong>TRM:</strong> arriba a la derecha sale la última TRM aprobada. Si el rótulo está en ámbar y con fecha, no es la de hoy.</li>
+              <li><strong>Campana:</strong> cuántas alertas urgentes y de atención hay. Al pulsarla abre <a href="#alertas">Alertas</a>.</li>
+              <li><strong>Ayuda:</strong> el botón con el signo de interrogación abre este manual en la sección de la pantalla donde estás. También lo abre el enlace <em>¿Cómo se usa esta pantalla?</em>, junto al título.</li>
+              <li><strong>Sol o luna:</strong> cambia entre tema claro y oscuro. El navegador recuerda tu elección.</li>
+              <li><strong>Tus iniciales:</strong> tu nombre, tu rol y el botón <strong>Salir</strong>. Sal siempre si el computador es compartido.</li>
+            </ul></article>
+
+          <article class="tema" id="numeros"><h3>Cómo digitar los números</h3>
+            <p>Puedes usar punto o coma. Cuando la app muestre debajo del campo <em>Se guardará como…</em>, léelo.</p>
+            <div class="aviso aviso-alerta ojo"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div><strong>Un solo punto o una sola coma se toman como decimal.</strong> Si escribes <strong>4.190</strong>, la app entiende 4,19. Para cuatro mil ciento noventa escribe <strong>4190</strong> o <strong>4.190,00</strong>.</div></div></article>
+        </section>
+
+        <!-- ================= 2 ================= -->
+        <section class="cap tarjeta" id="aprobacion">
+          <h2>Cómo funciona la aprobación</h2>
+          <p><strong>Uno registra y otro aprueba.</strong> Así un error de digitación no llega solo a las cifras, y queda el rastro de quién hizo cada cosa. Esta regla la aplica la base de datos: nadie la puede saltar, ni el administrador.</p>
+
+          <article class="tema" id="estados"><h3>Los estados</h3>
+            <div class="tabla-wrap"><table class="tabla">
+              <thead><tr><th>Estado</th><th>Qué significa</th><th>Qué se puede hacer</th></tr></thead>
+              <tbody>
+                <tr><td>Pendiente</td><td>Registrado, espera a un segundo usuario. Todavía no es oficial.</td><td>Quien lo registró lo edita o lo elimina. Otro lo aprueba o lo rechaza. Las novedades no se editan: se eliminan y se registran de nuevo.</td></tr>
+                <tr><td>Aprobada</td><td>Es oficial: alimenta el MTM, las alertas y los informes.</td><td>Ya no se edita. Los cambios se hacen con una novedad o, en una factura, con una anulación.</td></tr>
+                <tr><td>Rechazada</td><td>No pasó la revisión. Guarda el motivo.</td><td>Lee el motivo y registra una nueva con el dato correcto. Las novedades rechazadas se archivan.</td></tr>
+                <tr><td>Cerrada</td><td>En una cobertura: ya se liquidó toda la posición. En una novedad: ya se aplicó (sale como <em>Aplicada</em>) o se archivó (<em>Archivada</em>).</td><td>Queda como historia.</td></tr>
+                <tr><td>Anulada</td><td>Solo facturas: una factura aprobada que dejó de ser válida. Guarda el motivo y las dos personas que intervinieron.</td><td>Nada: es definitivo. El número queda libre para registrarla de nuevo.</td></tr>
+              </tbody></table></div></article>
+
+          <article class="tema" id="aprobar"><h3>Aprobar o rechazar</h3>
+            <p><span class="rol rol-op"></span></p>
+            <ol>
+              <li>Entra a la pantalla que tiene el número ámbar en el menú y busca <strong>Por aprobar</strong> (en Novedades, filtra por <em>Pendientes</em>).</li>
+              <li>Abre el registro y compáralo con el soporte o la fuente.</li>
+              <li>Pulsa <strong>Aprobar</strong> y confirma. O pulsa <strong>Rechazar</strong> y escribe el motivo (mínimo 5 caracteres): quien lo registró lo verá.</li>
+            </ol>
+            <p>Si ves <em>Lo aprueba otro usuario</em>, el registro es tuyo: pídele a un compañero que lo revise.</p></article>
+
+          <article class="tema" id="que-se-aprueba"><h3>Qué se aprueba y qué no</h3>
+            <ul>
+              <li><strong>Se aprueba:</strong> precios y TRM, coberturas, novedades, facturas y anulaciones de facturas.</li>
+              <li><strong>No pasa por aprobación:</strong> el pago de una factura ya aprobada, la valoración diaria, los contratos de compra y los demás maestros. Revisa bien antes de guardar.</li>
+            </ul></article>
+        </section>
+
+        <!-- ================= 3 ================= -->
+        <section class="cap tarjeta seguido" id="rutina">
+          <h2>La rutina diaria</h2>
+          <p>Márcala mientras avanzas. Las marcas son solo para ti y se borran al salir de esta página.</p>
+          <ol class="rutina">
+            <li><label><input type="checkbox"><span><strong>Mira la campana.</strong> Abre <a href="#alertas">Alertas</a> y empieza por las urgentes.</span></label></li>
+            <li><label><input type="checkbox"><span><strong>Captura los precios y la TRM de hoy</strong> en <a href="#precios">Precios</a>. <span class="rol rol-op"></span></span></label></li>
+            <li><label><input type="checkbox"><span><strong>Otro usuario los aprueba.</strong> Sin esto, el MTM sale <em>Preliminar</em>. <span class="rol rol-op"></span></span></label></li>
+            <li><label><input type="checkbox"><span><strong>Aprueba lo que registraron otros:</strong> coberturas, facturas y novedades. <span class="rol rol-op"></span></span></label></li>
+            <li><label><input type="checkbox"><span><strong>Registra lo que pasó ayer y hoy:</strong> coberturas nuevas, facturas recibidas, pagos, cierres y margin calls. <span class="rol rol-op"></span></span></label></li>
+            <li><label><input type="checkbox"><span><strong>Guarda la valoración del día</strong> en <a href="#mtm">MTM</a>, con la efectividad de cada cobertura. <span class="rol rol-op"></span></span></label></li>
+            <li><label><input type="checkbox"><span><strong>Mira los vencimientos</strong> de 15 días o menos y decidan: cerrar, ejercer o hacer roll-over.</span></label></li>
+            <li><label><input type="checkbox"><span><strong>Fin de mes:</strong> saca los <a href="#tarea-informes">tres informes</a> y pásalos a contabilidad.</span></label></li>
+          </ol>
+        </section>
+
+        <!-- ================= 4 ================= -->
+        <section class="cap tarjeta" id="pantallas">
+          <h2>Pantalla por pantalla</h2>
+          <p>Qué muestra cada pantalla, qué puedes hacer en ella y qué hacer si algo no sale.</p>
+
+          <article class="tema" id="dashboard"><h3>Dashboard</h3>
+            <p><strong>Para qué sirve.</strong> Es el resumen del día: cuánto valen las coberturas, cuánto falta por cubrir y qué hay que atender. Aquí no se registra nada.</p>
+            <h4>Qué ves en la pantalla</h4>
+            <ul>
+              <li><strong>Resultado MTM del día:</strong> la suma de todas las posiciones vigentes, en dólares y en pesos. Si la valoración de hoy ya se guardó, muestra lo guardado; si no, lo calcula con los últimos precios aprobados y puede decir <em>Preliminar</em>.</li>
+              <li><strong>Exposición en USD:</strong> contratos de compra activos a precio de hoy, más las facturas por pagar que no tienen contrato.</li>
+              <li><strong>Cubierto · precio</strong> y <strong>Cubierto · dólar:</strong> qué parte de esa exposición está protegida del precio y del dólar.</li>
+              <li><strong>Fuera de banda NIIF 9:</strong> coberturas cuya última efectividad guardada está fuera de la <a href="#c-banda">banda de alerta</a>.</li>
+              <li><strong>Transacciones recientes:</strong> los últimos movimientos del ledger.</li>
+              <li><strong>Mercado y exposición:</strong> los precios aprobados con su variación, y cuánto está cubierto por commodity.</li>
+              <li><strong>Alertas del día:</strong> las primeras de la lista, con enlace a todas.</li>
+              <li><strong>Nivel de cobertura:</strong> el medidor. Rojo, menos de 50 %; ámbar, de 50 a 80 %; verde azulado, de 80 a 100 %; azul, más de 100 % (hay más cobertura que exposición).</li>
+              <li><strong>Posiciones vigentes:</strong> el detalle, con filtro por instrumento.</li>
+            </ul>
+            <h4>Qué hace cada rol aquí</h4><p>Todos ven las mismas cifras. Al consultor no le salen los registros por aprobar.</p></article>
+
+          <article class="tema" id="precios"><h3>Precios</h3>
+            <p><strong>Para qué sirve.</strong> Aquí entran los precios de cierre y la TRM de cada día. De ellos salen el MTM, la exposición y los informes. Solo cuenta <strong>un precio aprobado por commodity y por día</strong>.</p>
+            <h4>Capturar los precios del día <span class="rol rol-op"></span></h4>
+            <ol>
+              <li>En <strong>Captura de precios</strong> revisa la <strong>Fecha de los precios</strong>: sale la de hoy. No se aceptan fechas futuras.</li>
+              <li>Digita el <strong>Precio spot</strong> de los que tengas, en la unidad que muestra la fila:
+                <ul><li>maíz y soya, en <strong>centavos por bushel</strong> (por ejemplo, 1358,50);</li><li>torta de soya, en <strong>dólares por tonelada corta</strong>;</li><li>dólar, la <strong>TRM certificada</strong> de ese día.</li></ul></li>
+              <li>Si quieres, agrega el <strong>Precio futuro</strong> y el <strong>Contrato futuro</strong> (por ejemplo, ZSF27).</li>
+              <li>Mira la <strong>Variación</strong> frente al último aprobado. Si supera la tolerancia (5 %, salvo que el administrador la haya cambiado), la app te pide confirmar.</li>
+              <li>Pulsa <strong>Enviar a aprobación</strong>.</li>
+            </ol>
+            <h4>Aprobar un precio <span class="rol rol-op"></span></h4>
+            <p>En <strong>Por aprobar</strong> están las capturas. Las tuyas las puedes editar o eliminar mientras estén pendientes; las de otros, aprobar o rechazar. Si hay dos capturas del mismo día, aprueba la correcta y rechaza la otra.</p>
+            <div class="aviso aviso-alerta ojo"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>Un precio aprobado <strong>no se edita ni se reemplaza</strong>. Verifícalo con la fuente antes de aprobar: es la segunda y última revisión.</div></div>
+            <h4>Histórico</h4>
+            <p>Elige commodity, periodo y estado para ver la gráfica, los precios, quién los capturó y quién los aprobó.</p>
+            <h4>Qué hace cada rol aquí</h4><p>El consultor ve los precios y el histórico. Operador y administrador capturan, y aprueban lo de otros.</p>
+            <h4>Problemas comunes</h4>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Si ves…</th><th>Qué pasa</th><th>Qué hacer</th></tr></thead><tbody>
+              <tr><td>Los campos de un commodity están bloqueados</td><td>Ya hay un precio aprobado para esa fecha</td><td>No hay que capturarlo. Revisa que la fecha sea la que querías</td></tr>
+              <tr><td><em>Confirma la variación</em></td><td>El precio se aleja del último aprobado más que la tolerancia</td><td>Revisa decimales y unidad (centavos o dólares). Si es correcto, confirma</td></tr>
+              <tr><td><em>Ya hay un precio aprobado de … Solo puede haber uno aprobado por día: rechaza esta captura.</em></td><td>Otra captura de ese día se aprobó primero</td><td>Rechaza la que sobra</td></tr>
+            </tbody></table></div></article>
+
+          <article class="tema" id="coberturas"><h3>Coberturas</h3>
+            <p><strong>Para qué sirve.</strong> Aquí se registran los instrumentos que contrata la empresa para protegerse del precio del maíz, la soya y la torta de soya, o del dólar. Cada cobertura queda ligada a lo que protege: un contrato de compra, una factura en dólares u otra partida. Desde aquí también se aprueban las coberturas nuevas y se piden los cambios: roll-over, cierre o reasignación.</p>
+            <h4>Qué ves en la pantalla</h4>
+            <ul>
+              <li><strong>Cuatro tarjetas arriba:</strong>
+                <ul>
+                  <li><strong>Coberturas vigentes:</strong> cuántas hay abiertas, de cuántos commodities y con cuántas contrapartes.</li>
+                  <li><strong>MTM intrínseco hoy:</strong> cuánto ganan (verde) o pierden (rojo) hoy todas las coberturas vigentes, en dólares. Si dice <em>Preliminar</em>, algún precio no es de hoy (ver <a href="#c-preliminar">Qué significa "Preliminar"</a>).</li>
+                  <li><strong>Vencen en 30 días:</strong> en rojo si alguna vence en 15 días o menos; en ámbar si vence en 30 días o menos.</li>
+                  <li><strong>Por aprobar:</strong> coberturas y novedades que esperan a un segundo usuario.</li>
+                </ul></li>
+              <li><strong>Por aprobar:</strong> la lista de lo pendiente. Si lo registraste tú, verás <em>Lo aprueba otro usuario</em>.</li>
+              <li><strong>Coberturas:</strong> el listado completo.
+                <ul>
+                  <li><strong>Cubre</strong> es la cantidad de la partida por el ratio de cobertura. Ejemplo: 50.000 bu al 80 % cubre 40.000 bu.</li>
+                  <li>Para encontrar una, escribe en <strong>Buscar cobertura</strong> un código, una contraparte, un contrato o un número de ticket. También puedes filtrar por <strong>Estado</strong>, <strong>Instrumento</strong> y <strong>Commodity</strong>.</li>
+                  <li>Haz clic en una fila para abrir su ficha.</li>
+                </ul></li>
+            </ul>
+            <h4>La ficha de una cobertura</h4>
+            <ul>
+              <li><strong>Instrumento:</strong> estado, commodity, contraparte, cantidad × ratio, strike y vencimiento, con los días que faltan.</li>
+              <li><strong>Partida y valoración:</strong> el riesgo cubierto, la <strong>Partida designada</strong>, la <strong>Ventana</strong> de designación, quién la registró y quién la aprobó, y el <strong>MTM hoy</strong>.</li>
+              <li><strong>Designación NIIF 9:</strong> el tipo de cobertura y el objetivo de riesgo, tal como se aprobaron.</li>
+              <li><strong>Asignación a facturas y contratos:</strong> a qué está atribuida hoy la cobertura y desde cuándo; en facturas pagadas, cuánto se <strong>usó en el pago</strong>; al pie, cuánto queda <strong>sin asignar</strong>. Las filas en gris son historia.</li>
+              <li><strong>Ledger de transacciones:</strong> apertura, cierres, roll-overs y margin calls, con el resultado realizado. No se edita: se corrige con una novedad.</li>
+              <li><strong>Novedades:</strong> los cambios pedidos sobre esta cobertura y su estado.</li>
+            </ul>
+            <p>Botones al pie, según el estado y tu rol. Todos son para <span class="rol rol-op"></span></p>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Botón</th><th>Para qué</th><th>Cuándo sale</th></tr></thead><tbody>
+              <tr><td>Roll-over</td><td>Cerrar la pata vigente y abrir otra con nuevo strike y vencimiento</td><td>Cobertura aprobada y vigente</td></tr>
+              <tr><td>Cerrar posición</td><td>Cierre anticipado, ejercicio o expiración, total o parcial</td><td>Cobertura aprobada y vigente</td></tr>
+              <tr><td>Reasignar</td><td>Pasar toda o parte de la cobertura a otra factura o contrato, o liberarla</td><td>Cobertura aprobada y vigente</td></tr>
+              <tr><td>Otra novedad</td><td>Margin call, corrección u otra nota (abre Novedades)</td><td>Cualquiera que no esté rechazada</td></tr>
+              <tr><td>Editar / Eliminar</td><td>Corregir o borrar tu captura</td><td>Pendiente y registrada por ti</td></tr>
+              <tr><td>Aprobar / Rechazar</td><td>Revisar la captura de otro</td><td>Pendiente y registrada por otro usuario</td></tr>
+            </tbody></table></div>
+            <p>Roll-over, cierre y reasignación no cambian la cobertura al instante: crean una novedad <strong>pendiente</strong> que otro usuario aprueba (ver <a href="#aprobacion">Cómo funciona la aprobación</a>).</p>
+            <h4>Qué puedes hacer desde aquí</h4>
+            <ul>
+              <li><a href="#tarea-cobertura">Registrar una cobertura nueva</a>, paso a paso.</li>
+              <li><a href="#aprobar">Aprobar o rechazar</a> la de otro. Antes de aprobar, abre <strong>Ver soporte</strong> y compara con la confirmación del banco o broker.</li>
+              <li><a href="#tarea-rollover">Hacer un roll-over</a>, <a href="#tarea-cierre">cerrar una posición</a> o <a href="#tarea-reasignar">reasignarla</a>.</li>
+            </ul>
+            <h4>Qué hace cada rol aquí</h4>
+            <ul>
+              <li><strong>Consultor:</strong> ve todo (listado, fichas, ledger, asignaciones, MTM); no ve botones de cambio.</li>
+              <li><strong>Operador y administrador:</strong> registran coberturas y novedades, y aprueban o rechazan lo que registró otro usuario.</li>
+            </ul>
+            <h4>Problemas comunes</h4>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Si ves…</th><th>Qué pasa</th><th>Qué hacer</th></tr></thead><tbody>
+              <tr><td><em>El objetivo de riesgo (designación NIIF 9) debe tener al menos 50 caracteres.</em></td><td>El objetivo es muy corto</td><td>Complétalo o usa la plantilla</td></tr>
+              <tr><td><em>La plantilla todavía tiene datos por completar entre corchetes.</em></td><td>Quedó un <em>[desde]</em>, <em>[hasta]</em>, <em>[cantidad]</em> o <em>[contraparte]</em></td><td>Llena esos datos en el asistente y vuelve a usar la plantilla, o edita el texto</td></tr>
+              <tr><td><em>En el collar, el strike de la call debe ser mayor que el de la put.</em></td><td>Los strikes están invertidos</td><td>Revisa cuál es la put y cuál la call</td></tr>
+              <tr><td><em>La ventana de designación termina antes de empezar.</em></td><td>La fecha "hasta" es anterior a "desde"</td><td>Corrige las fechas</td></tr>
+              <tr><td>MTM con <em>Preliminar</em></td><td>Falta el precio o la TRM aprobados de hoy</td><td>Que alguien capture los precios del día y otro los apruebe</td></tr>
+              <tr><td><em>Sin precio aprobado de …</em> en la columna MTM</td><td>No hay un precio aprobado reciente de ese commodity</td><td>Captura y aprueba el precio en Precios</td></tr>
+            </tbody></table></div></article>
+
+          <article class="tema" id="mtm"><h3>MTM</h3>
+            <p><strong>Para qué sirve.</strong> Aquí se calcula cuánto vale cada posición en una fecha y se <strong>guarda la valoración oficial del día</strong>, con la separación que pide NIIF 9. De lo guardado salen los informes.</p>
+            <h4>Qué ves en la pantalla</h4>
+            <ul>
+              <li><strong>Fecha de valoración:</strong> hoy por defecto. Al lado, si el precio de cada commodity y la TRM están <em>Aprobado</em>, <em>Pendiente</em> o <em>Falta</em>. Si dice <em>Del …</em>, es el último aprobado de otra fecha.</li>
+              <li><strong>MTM total USD</strong>, <strong>MTM total COP</strong>, <strong>A ORI</strong> y <strong>A resultados</strong> (ver <a href="#c-ori">ORI e inefectiva</a>).</li>
+              <li><strong>Valoración por posición:</strong> una fila por posición. El <strong>Estado</strong> puede ser:
+                <ul><li><em>Lista para guardar</em>: hay precios aprobados de esa fecha;</li><li><em>Preliminar</em>: falta algún precio aprobado; se ve, pero no se guarda;</li><li><em>Guardada</em>: ya es oficial y no cambia;</li><li><em>Sin precio</em>: no hay con qué valorar.</li></ul></li>
+              <li><strong>MTM por commodity</strong> y <strong>Valoraciones guardadas</strong>, con gráfica. Haz clic en una fecha para verla.</li>
+            </ul>
+            <h4>Guardar la valoración del día <span class="rol rol-op"></span></h4>
+            <ol>
+              <li>Comprueba que los precios y la TRM digan <em>Aprobado</em>.</li>
+              <li>Digita la <strong>Efectividad acumulada %</strong> de cada posición. La app propone la última guardada, o 100 si es la primera vez: es una propuesta, no un cálculo. Mira <a href="#c-efectividad">cómo calcularla</a>.</li>
+              <li>Revisa <strong>ORI USD</strong> e <strong>Inefectiva / a resultados USD</strong>, que cambian mientras escribes.</li>
+              <li>Pulsa <strong>Guardar valoración</strong>, lee el resumen y confirma.</li>
+            </ol>
+            <div class="aviso aviso-alerta ojo"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div>Una valoración guardada <strong>no se edita ni se borra</strong>, y no pasa por aprobación. Conserva aparte el soporte del cálculo de efectividad: hoy la app no lo guarda.</div></div>
+            <p>En fechas pasadas solo se valoran las posiciones que siguen vigentes hoy, con su cantidad de hoy. Por eso conviene guardar todos los días.</p>
+            <h4>Qué hace cada rol aquí</h4><p>El consultor ve todo, pero no guarda ni edita la efectividad. Operador y administrador guardan la valoración.</p></article>
+
+          <article class="tema" id="facturas"><h3>Facturas</h3>
+            <p><strong>Para qué sirve.</strong> Aquí se registran las facturas en dólares de los proveedores, se pagan y se comparan con las coberturas que las protegían.</p>
+            <h4>Qué ves en la pantalla</h4>
+            <ul>
+              <li><strong>Tarjetas:</strong> Por pagar, Vencen en 30 días, Vencidas sin pagar y Por aprobar.</li>
+              <li><strong>Por aprobar:</strong> facturas nuevas y solicitudes de anulación.</li>
+              <li><strong>Facturas en dólares:</strong> el listado, con filtros por estado, proveedor y commodity.</li>
+            </ul>
+            <h4>Registrar una factura <span class="rol rol-op"></span></h4>
+            <ol>
+              <li>Pulsa <strong>Nueva factura</strong>.</li>
+              <li>Elige el <strong>Proveedor</strong> y escribe el <strong>Número de factura</strong>.</li>
+              <li>Si viene de un contrato, elígelo en <strong>Contrato</strong>: el commodity sale solo y la app te dice cuántas toneladas van facturadas.</li>
+              <li>Llena las fechas de emisión y vencimiento, la <strong>Cantidad (t métricas)</strong> y el <strong>Monto (USD)</strong>. Sin la cantidad no se puede repartir el resultado de las coberturas del contrato.</li>
+              <li>Pulsa <strong>Registrar factura</strong>. Queda pendiente hasta que otro la apruebe.</li>
+            </ol>
+            <h4>La liquidación de una factura</h4>
+            <p>Abre una factura aprobada y busca <strong>Liquidación frente a las coberturas</strong>. Tiene dos bloques:</p>
+            <ul>
+              <li><strong>Riesgo de precio:</strong> el resultado de las coberturas asignadas al contrato se reparte entre sus facturas <strong>por toneladas</strong>. Ejemplo: coberturas con ganancia de USD 6.600 sobre un contrato de 1.361 t; a una factura de 680 t le tocan 6.600 × 680 ÷ 1.361 = <strong>USD 3.297,58</strong>. Con eso sale el precio efectivo por tonelada.</li>
+              <li><strong>Riesgo de dólar:</strong> las coberturas de dólar asignadas a esa factura, su resultado en pesos, el costo neto y la <strong>TRM efectiva</strong>: lo que de verdad costó cada dólar.</li>
+            </ul>
+            <p>Mientras la factura no se pague, las cifras son un estimado con los últimos precios aprobados. El botón <strong>Imprimir</strong> saca esta hoja.</p>
+            <h4>Qué más puedes hacer</h4>
+            <p><a href="#tarea-pago">Pagar la factura</a> o <a href="#tarea-anular">anularla</a>. <span class="rol rol-op"></span></p>
+            <h4>Qué hace cada rol aquí</h4><p>El consultor ve el listado y la liquidación. Operador y administrador registran, aprueban lo de otros, pagan y piden o aprueban anulaciones.</p></article>
+
+          <article class="tema" id="novedades"><h3>Novedades</h3>
+            <p><strong>Para qué sirve.</strong> Una cobertura aprobada no se edita: todo lo que le pasa después se registra como <strong>novedad</strong>. Al aprobarla, la base aplica el cambio en una sola operación: o queda todo, o no queda nada.</p>
+            <h4>Los tipos</h4>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Tipo</th><th>Cuándo usarlo</th></tr></thead><tbody>
+              <tr><td>Roll-over</td><td>Mover la cobertura a otro vencimiento: cierra la posición y abre una nueva</td></tr>
+              <tr><td>Cierre anticipado</td><td>Salir de toda o parte de la posición antes del vencimiento</td></tr>
+              <tr><td>Ejercicio</td><td>Se ejerce una opción o un collar</td></tr>
+              <tr><td>Expiración</td><td>El instrumento llegó a su vencimiento y se liquidó</td></tr>
+              <tr><td>Margin call</td><td>Aporte o devolución de margen. Exige soporte</td></tr>
+              <tr><td>Corrección</td><td>Arreglar un dato mal digitado de la posición vigente</td></tr>
+              <tr><td>Reasignación</td><td>Cambiar la factura o el contrato que protege la cobertura</td></tr>
+              <tr><td>Otro</td><td>Dejar una nota. No cambia cifras</td></tr>
+            </tbody></table></div>
+            <h4>Registrar una novedad <span class="rol rol-op"></span></h4>
+            <ol>
+              <li>Pulsa <strong>Nueva novedad</strong> y elige la <strong>Cobertura</strong>.</li>
+              <li>Elige el <strong>Tipo de novedad</strong>. Los que no aplican salen apagados y dicen por qué.</li>
+              <li>Pon la <strong>Fecha valor</strong> (no puede ser futura) y los datos del tipo. En cierres y roll-over verás el <strong>Resultado realizado</strong> antes de guardar.</li>
+              <li>Escribe la <strong>Descripción</strong> (mínimo 10 caracteres) y adjunta el <strong>Soporte</strong>: PDF, PNG o JPG de máximo 10 MB. Un soporte subido no se borra.</li>
+              <li>Pulsa <strong>Registrar novedad</strong>. Otro usuario la aprueba.</li>
+            </ol>
+            <p>Una novedad pendiente no se edita: si te equivocaste, ábrela, pulsa <strong>Eliminar</strong> y regístrala de nuevo. Las rechazadas se <strong>archivan</strong> después de leer el motivo.</p>
+            <h4>Qué hace cada rol aquí</h4><p>El consultor ve las novedades y su efecto en el ledger. Operador y administrador registran y aprueban lo de otros.</p></article>
+
+          <article class="tema" id="alertas"><h3>Alertas</h3>
+            <p><strong>Para qué sirve.</strong> Es la lista de lo que hay que atender hoy. Se calcula sola: una alerta no se descarta, <strong>desaparece cuando se resuelve la causa</strong>.</p>
+            <h4>Qué ves en la pantalla</h4>
+            <p>Cuatro tarjetas que también filtran: <strong>Urgentes</strong>, <strong>Atención</strong>, <strong>Próximas</strong> y <strong>Para saber</strong>. La campana cuenta las dos primeras. El botón <strong>Resolver</strong> te lleva a la pantalla donde se arregla, y <strong>Actualizar</strong> vuelve a leer la lista.</p>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Alerta</th><th>Por qué sale</th><th>Cómo se resuelve</th></tr></thead><tbody>
+              <tr><td>Cobertura por vencer</td><td>Faltan 60 días o menos. Con 30 o menos pasa a Atención y con 15 o menos a Urgente (los días se configuran)</td><td>Decidan si se cierra, se ejerce o se hace roll-over</td></tr>
+              <tr><td>Cobertura vencida y aún vigente</td><td>Ya venció y nadie registró qué pasó</td><td>Registra su cierre, ejercicio o expiración</td></tr>
+              <tr><td>Factura por pagar / Factura vencida sin pagar</td><td>Vence en 30 días o menos, o ya venció</td><td><a href="#tarea-pago">Registra el pago</a></td></tr>
+              <tr><td>Falta el precio aprobado de hoy / Falta la TRM aprobada de hoy</td><td>Es día hábil, hay coberturas vigentes y no hay precio aprobado</td><td>Captúralo, o pide que otro apruebe la captura pendiente</td></tr>
+              <tr><td>Efectividad fuera de la banda</td><td>La última valoración guardada quedó fuera de la banda de alerta</td><td>Revisa la relación de cobertura; ver <a href="#c-banda">la banda</a></td></tr>
+              <tr><td>Sin valoración guardada reciente</td><td>Más de 3 días sin guardar el MTM de una posición</td><td>Guarda la valoración en MTM</td></tr>
+              <tr><td>Contrato sobrecubierto / Factura sobrecubierta</td><td>Hay más cobertura asignada que lo que vale el contrato o la factura</td><td><a href="#tarea-reasignar">Reasigna</a> o libera el exceso</td></tr>
+              <tr><td>Cobertura sin partida asignada / con parte sin asignar</td><td>Toda o parte de la cobertura no está ligada a una factura o contrato</td><td>Asígnala con una reasignación. Es solo informativa</td></tr>
+              <tr><td>… por aprobar</td><td>Hay registros de otro usuario que tú puedes aprobar. El consultor no la ve</td><td>Apruébalos o recházalos</td></tr>
+            </tbody></table></div></article>
+
+          <article class="tema" id="informes"><h3>Informes</h3>
+            <p><strong>Para qué sirve.</strong> Saca tres hojas listas para imprimir o guardar en PDF, para gerencia, contabilidad y auditoría. Todos los roles las pueden generar.</p>
+            <ul>
+              <li><strong>Posiciones y MTM a una fecha:</strong> cada posición con su valor, ORI e inefectiva. Usa la valoración guardada; si no hay, sale marcado como preliminar.</li>
+              <li><strong>Expediente NIIF 9 de una cobertura:</strong> la designación, las asignaciones, el ledger, las novedades, la efectividad y la lista de soportes. Es el que le sirve al auditor.</li>
+              <li><strong>Resultado del período:</strong> lo que se ganó o perdió en cierres, los margin calls, los pagos de facturas y cuánto cambió el MTM.</li>
+            </ul>
+            <p>El paso a paso está en <a href="#tarea-informes">Sacar los 3 informes</a>.</p>
+            <p>La marca <strong>REGLA ANTERIOR</strong> señala valoraciones guardadas antes de pasar a la regla vigente de NIIF 9. Sus cifras no se cambian.</p></article>
+
+          <article class="tema" id="maestros"><h3>Maestros</h3>
+            <p><strong>Para qué sirve.</strong> Son las listas que usan las demás pantallas. Lo que se cambia aquí <strong>no pasa por aprobación</strong>.</p>
+            <ul>
+              <li><strong>Commodities:</strong> maíz, soya, torta y dólar, con sus unidades y factores. <span class="rol rol-op"></span></li>
+              <li><strong>Contrapartes:</strong> bancos, brokers, proveedores y bolsas. Una cobertura exige banco, broker o bolsa; un contrato o una factura exigen un proveedor. <span class="rol rol-op"></span></li>
+              <li><strong>Contratos de compra:</strong> número, commodity, proveedor, cantidad en toneladas y vigencia. Márcalos <em>Cerrado</em> o <em>Cancelado</em> cuando terminen: solo los activos cuentan en la exposición. <span class="rol rol-op"></span></li>
+              <li><strong>Configuración:</strong> la banda de efectividad, los días de alerta (alta, media, baja) y la variación máxima de precios sin advertencia. <span class="rol rol-adm"></span> Los demás la ven en modo lectura.</li>
+            </ul>
+            <div class="aviso aviso-alerta ojo"><i class="ti ti-alert-triangle" aria-hidden="true"></i><div><strong>Cuidado con los factores de un commodity.</strong> Cambiar el tipo o el <em>Factor a USD</em> cambia el valor de todas sus posiciones. La app te avisa cuántas coberturas afecta. Las valoraciones ya guardadas no cambian.</div></div>
+            <h4>Borrar o desactivar</h4>
+            <p>El botón de borrar es <span class="rol rol-adm"></span> y solo funciona si el registro no se ha usado. Si un commodity o una contraparte ya tiene historia, edítalo y quítale la marca <strong>Activo</strong>: deja de aparecer en capturas nuevas y conserva el historial.</p></article>
+
+          <article class="tema" id="usuarios"><h3>Usuarios</h3>
+            <p><span class="rol rol-sup"></span></p>
+            <p><strong>Para qué sirve.</strong> Dar, cambiar o quitar el acceso a HedgeDesk. Los demás roles no ven esta pantalla.</p>
+            <h4>Agregar un usuario</h4>
+            <ol>
+              <li>En Supabase: <strong>Authentication → Users → Add user → Create new user</strong>. Escribe el correo y una contraseña temporal, y marca <strong>Auto Confirm User</strong>. <strong>No uses "Send invitation"</strong>: ese correo lleva a otra herramienta.</li>
+              <li>En HedgeDesk, pulsa <strong>Actualizar</strong>. El usuario aparece sin acceso.</li>
+              <li>Pulsa <strong>Asignar rol</strong> y elige administrador, operador o consultor.</li>
+              <li>Pulsa <strong>Enviar enlace</strong>: le llega un correo para definir su contraseña. El enlace vence en una hora.</li>
+            </ol>
+            <h4>Los demás botones</h4>
+            <ul>
+              <li><strong>Cambiar rol:</strong> le da otros permisos.</li>
+              <li><strong>Quitar acceso:</strong> deja de ver HedgeDesk; sus registros se conservan.</li>
+              <li><strong>Bloquear:</strong> le cierra <strong>todas</strong> las herramientas de la plataforma, no solo HedgeDesk. Con <strong>Activar</strong> vuelve a entrar.</li>
+            </ul>
+            <p>Tu propia fila no tiene botones: nadie cambia sus propios permisos. Para que la aprobación funcione hacen falta <strong>al menos dos usuarios activos</strong> con rol de operador o administrador.</p></article>
+        </section>
+
+        <!-- ================= 5 ================= -->
+        <section class="cap tarjeta" id="tareas">
+          <h2>Tareas frecuentes, paso a paso</h2>
+          <p>Salvo los informes, todas estas tareas son para <span class="rol rol-op"></span></p>
+
+          <article class="tema" id="tarea-cobertura"><h3>Registrar una cobertura</h3>
+            <p>Ten a la mano la confirmación del banco o broker.</p>
+            <ol>
+              <li>En <strong>Coberturas</strong> pulsa <strong>Nueva cobertura</strong>. Se abre un asistente de 4 pasos: <em>Qué se cubre → Instrumento → Designación NIIF 9 → Soporte y resumen</em>. Avanza con <strong>Siguiente</strong> y vuelve con <strong>Anterior</strong>.</li>
+              <li><strong>Qué se cubre.</strong>
+                <ul>
+                  <li>En <strong>Riesgo que se cubre</strong> elige <em>Precio del commodity</em> o <em>Tasa de cambio</em>.</li>
+                  <li>Elige el <strong>Commodity</strong> (en dólar es <em>Dólar USD/COP (TRM)</em>).</li>
+                  <li>En <strong>Partida cubierta</strong> elige <em>Contrato de compra</em>, <em>Factura en USD</em> u <em>Otra partida</em>. Si es contrato o factura, escógelo de la lista; si es otra, descríbela.</li>
+                </ul></li>
+              <li><strong>Instrumento.</strong>
+                <ul>
+                  <li>Elige el <strong>Instrumento</strong>, la <strong>Contraparte</strong> y la <strong>Posición</strong>: <em>Long · comprado</em> si te proteges de que el precio o el dólar <strong>suban</strong>, que es lo normal para un importador.</li>
+                  <li>Digita la <strong>Cantidad de la partida</strong>. La app sugiere la del contrato o la factura y avisa si ya hay otras coberturas (<em>Ya cubierto: …</em>).</li>
+                  <li>Digita el <strong>Ratio de cobertura %</strong>: qué parte de esa cantidad protege el instrumento.</li>
+                  <li>Digita el <strong>Strike</strong>. En un forward de dólar se llama <strong>Tasa pactada</strong>. En un collar son dos: <strong>Strike put (vendida)</strong> y <strong>Strike call (comprada)</strong>.</li>
+                  <li>Completa la <strong>Prima USD</strong> (solo opciones y collares; positiva si la pagas, negativa si la recibes), el <strong>Contrato futuro</strong>, las fechas y el <strong>Número de ticket / confirmación</strong>.</li>
+                </ul></li>
+              <li><strong>Designación NIIF 9.</strong>
+                <ul>
+                  <li>Elige el <strong>Tipo de cobertura NIIF 9</strong>: <em>Flujo de efectivo</em>, <em>Valor razonable</em> o <em>No designada (económica)</em>. Si no sabes cuál, pregúntale a contabilidad; en compras futuras suele ser flujo de efectivo.</li>
+                  <li>Llena la <strong>Ventana de designación desde / hasta</strong>: el período de pagos o entregas que cubre. Recomendado: un trimestre. Con ella la app sugiere si una reasignación posterior es <em>operativa</em> o una <em>redesignación</em>.</li>
+                  <li>Escribe el <strong>Objetivo y estrategia de gestión del riesgo</strong>: mínimo 50 caracteres. Es la designación formal y queda en el expediente para auditoría. El botón <strong>Usar plantilla (grupo de pagos, prórroga y anticipo)</strong> arma el texto con los datos que ya digitaste; revísalo y ajústalo.</li>
+                </ul></li>
+              <li><strong>Soporte y resumen.</strong> Adjunta el <strong>Soporte (confirmación del banco o broker)</strong>: PDF, PNG o JPG de máximo 10 MB. Revisa el resumen y pulsa <strong>Enviar a aprobación</strong>.</li>
+              <li>Queda <strong>pendiente</strong>. Al aprobarla otro usuario, se registra la apertura en el ledger y queda asignada a su partida.</li>
+            </ol>
+            <h4>Ejemplo de objetivo con ventana (dólar, un trimestre)</h4>
+            <blockquote><p>Cubrir el riesgo de tipo de cambio USD/COP de los primeros USD 1,000,000 de pagos a proveedores de materia prima con vencimiento entre el 01/01/2027 y el 31/03/2027, mediante Forward de divisa (NDF) comprado con el banco contratado, como cobertura de flujo de efectivo. La tesorería puede prorrogar o anticipar el instrumento, o asignarlo a otra factura o contrato del mismo grupo, para alinearlo con la fecha real de pago o entrega, sin que eso termine la relación de cobertura. La efectividad se mide por compensación de flujos (dollar-offset) acumulada desde la designación.</p><p>Ventana: 01/01/2027 – 31/03/2027.</p></blockquote>
+            <p><strong>Por qué así:</strong> designar "los primeros USD 1,000,000 de pagos del trimestre", y no una sola factura, deja mover el forward entre facturas de ese trimestre como un cambio operativo, sin romper la designación. Pídele al contador que valide la redacción la primera vez.</p></article>
+
+          <article class="tema" id="tarea-rollover"><h3>Hacer un roll-over</h3>
+            <p>Sirve para pasar la cobertura a otro vencimiento. La posición actual se cierra y se abre otra, en una sola operación.</p>
+            <ol>
+              <li>Abre la cobertura y pulsa <strong>Roll-over</strong>.</li>
+              <li>Pon el <strong>Precio de cierre de la pata vigente</strong>: el que te dio el broker, no necesariamente el sugerido.</li>
+              <li>Deja la <strong>Cantidad</strong> vacía para mover toda la posición.</li>
+              <li>Digita el <strong>Nuevo strike</strong>, el <strong>Nuevo vencimiento</strong> y, si aplica, el <strong>Nuevo contrato futuro</strong>. En un collar son dos strikes.</li>
+              <li>Si el pago o la entrega se corrió, llena <strong>Ampliar la ventana de designación hasta</strong>.</li>
+              <li>Revisa el <strong>Resultado realizado del cierre</strong>, describe el motivo, adjunta el soporte y pulsa <strong>Registrar novedad</strong>.</li>
+              <li>Otro usuario la aprueba.</li>
+            </ol>
+            <div class="cuenta"><p><strong>Ejemplo.</strong> Maíz Long por 19.684 bu a 480 ¢. Se cierra a 495 ¢ y se abre a 500 ¢ para mayo.</p>
+              <ul><li>Resultado del cierre: 15 ¢ = 0,15 USD × 19.684 = <strong>USD 2.952,60</strong> de ganancia, ya realizada.</li>
+              <li>La posición nueva arranca en 500 ¢. Con el precio en 495 ¢ vale −0,05 × 19.684 = <strong>−USD 984,20</strong>. No es un error: la ganancia anterior ya se contó aparte.</li></ul></div></article>
+
+          <article class="tema" id="tarea-cierre"><h3>Cerrar una cobertura antes del vencimiento</h3>
+            <ol>
+              <li>Abre la cobertura y pulsa <strong>Cerrar posición</strong>.</li>
+              <li>En <strong>Tipo de cierre</strong> deja <em>Cierre anticipado</em>. Usa <em>Expiración</em> si llegó a su fecha, o <em>Ejercicio</em> si se ejerció una opción o un collar.</li>
+              <li>Pon el <strong>Precio de liquidación</strong>.</li>
+              <li>Deja la <strong>Cantidad</strong> vacía para cerrar todo, o digita una parte para un cierre parcial. El resto sigue vigente.</li>
+              <li>Revisa el resultado, describe el motivo, adjunta el soporte y pulsa <strong>Registrar novedad</strong>. Otro usuario la aprueba.</li>
+            </ol>
+            <p><strong>Ojo:</strong> pagar una factura no cierra el forward que la cubría. Cuando el banco lo liquide, registra aquí su expiración o cierre.</p></article>
+
+          <article class="tema" id="tarea-margin"><h3>Registrar un margin call</h3>
+            <ol>
+              <li>Abre la cobertura, pulsa <strong>Otra novedad</strong> y elige <strong>Margin call</strong>.</li>
+              <li>En <strong>Monto (USD)</strong> pon el valor <strong>positivo si es un aporte</strong> (salió plata) o <strong>negativo si es una devolución</strong> (por ejemplo, -15000).</li>
+              <li>Adjunta el soporte del broker. Aquí es <strong>obligatorio</strong>.</li>
+              <li>Escribe la descripción y pulsa <strong>Registrar novedad</strong>. Otro usuario la aprueba.</li>
+            </ol>
+            <p>El margen no es ganancia ni pérdida: queda en el ledger y en el informe del período, y no cambia el MTM.</p></article>
+
+          <article class="tema" id="tarea-reasignar"><h3>Reasignar una cobertura</h3>
+            <p>Sirve cuando la cobertura debe proteger otra factura u otro contrato: porque el embarque se atrasó, la factura se pagó con otros dólares o el proveedor cambió.</p>
+            <ol>
+              <li>Abre la cobertura y pulsa <strong>Reasignar</strong>.</li>
+              <li>En <strong>De dónde sale</strong> elige la factura o el contrato actual, o la <em>Parte sin asignar</em>.</li>
+              <li>En <strong>A dónde va</strong> elige el destino, o <em>Ninguna: liberar (queda sin asignar)</em>. Una cobertura de dólar va a facturas aprobadas por pagar; una de precio, a facturas por pagar o contratos activos del mismo commodity.</li>
+              <li>En <strong>Cantidad a mover</strong>:
+                <ul><li><strong>total:</strong> déjala vacía;</li><li><strong>parcial:</strong> digita cuánto. Lo demás se queda donde estaba.</li></ul></li>
+              <li>En <strong>Clasificación NIIF 9</strong> revisa la sugerencia de la app y elige:
+                <ul><li><strong>Operativa:</strong> el destino está dentro de la ventana y del objetivo documentado. No tiene efecto contable.</li><li><strong>Redesignación:</strong> el destino queda por fuera. Termina la relación de cobertura anterior y empieza otra: hay que escribir un <strong>nuevo objetivo</strong> (mínimo 50 caracteres) y, si cambia, la nueva ventana. <strong>Avísale a contabilidad.</strong></li></ul></li>
+              <li>Describe el motivo y pulsa <strong>Registrar novedad</strong>. Otro usuario la aprueba.</li>
+            </ol>
+            <div class="cuenta"><p><strong>Ejemplo.</strong> Un forward de USD 343.400 cubre la factura A. Se mueven USD 100.000 a la factura B. Al aprobar, la A queda con 243.400 y la B con 100.000. El forward no cambia; solo cambia a quién se le atribuye su resultado.</p></div>
+            <p>Si el destino queda con más cobertura que su valor, la app avisa pero te deja seguir; después sale la alerta de sobrecobertura. Para devolver una reasignación, se registra otra en sentido contrario.</p></article>
+
+          <article class="tema" id="tarea-pago"><h3>Pagar una factura indicando lo usado</h3>
+            <ol>
+              <li>En <strong>Facturas</strong> abre la factura aprobada y pulsa <strong>Registrar pago</strong>.</li>
+              <li>Pon la <strong>Fecha de pago</strong>. La app sugiere la TRM aprobada de esa fecha.</li>
+              <li>Revisa la <strong>TRM del pago (COP/USD)</strong> y el <strong>Monto pagado (COP)</strong>: deben ser los del banco. Si no cuadran entre sí, la app te pide confirmar.</li>
+              <li>En <strong>Coberturas usadas en este pago</strong> digita cuánto de cada cobertura se usó de verdad. Vacío es todo lo asignado; <strong>0</strong> si pagaste con otros dólares.</li>
+              <li>Pulsa <strong>Registrar pago</strong>. No pasa por aprobación: revisa antes de guardar.</li>
+            </ol>
+            <div class="cuenta"><p><strong>Ejemplo.</strong> Factura de USD 343.400 pagada a TRM 4.180. Tenía un forward comprado a 4.200 y se usaron USD 200.000.</p>
+              <ul><li>Resultado del forward: (4.180 − 4.200) × 200.000 = <strong>−4.000.000 COP</strong>.</li>
+              <li>Costo neto: 343.400 × 4.180 + 4.000.000 = 1.439.412.000 COP.</li>
+              <li>TRM efectiva: 1.439.412.000 ÷ 343.400 = <strong>4.191,65</strong>.</li></ul></div>
+            <p>Lo que no usaste queda libre: <a href="#tarea-reasignar">reasígnalo</a> a otra factura.</p></article>
+
+          <article class="tema" id="tarea-anular"><h3>Anular una factura</h3>
+            <p>Solo para facturas aprobadas y sin pagar. La pide uno y la aprueba otro.</p>
+            <ol>
+              <li>Si la factura tiene coberturas asignadas, primero <a href="#tarea-reasignar">reasígnalas o libéralas</a> y espera a que se apruebe.</li>
+              <li>Abre la factura y pulsa <strong>Solicitar anulación</strong>. Escribe el motivo (mínimo 10 caracteres).</li>
+              <li>Otro usuario la ve en <strong>Por aprobar</strong> y pulsa <strong>Anular</strong>, o <strong>Descartar</strong> si no procede. Mientras tanto puedes <strong>Retirar solicitud de anulación</strong>.</li>
+            </ol>
+            <p>Una factura anulada sale de "por pagar", de las alertas y de la exposición. <strong>No se puede deshacer</strong>.</p></article>
+
+          <article class="tema" id="tarea-corregir"><h3>Corregir un error ya aprobado</h3>
+            <p>Lo aprobado no se borra: se corrige dejando rastro. Depende de qué esté mal:</p>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Qué está mal</th><th>Cómo se corrige</th></tr></thead><tbody>
+              <tr><td>Strike, cantidad, prima, número de ticket o vencimiento de una cobertura</td><td>Novedad de tipo <strong>Corrección</strong>: elige el <strong>Campo a corregir</strong> y el <strong>Valor nuevo</strong>. El ledger conserva el dato viejo y el corregido</td></tr>
+              <tr><td>La factura o el contrato al que está asignada</td><td><a href="#tarea-reasignar">Reasignación</a></td></tr>
+              <tr><td>Una factura sin pagar</td><td><a href="#tarea-anular">Anúlala</a> y regístrala de nuevo; puedes usar el mismo número</td></tr>
+              <tr><td>Una reasignación</td><td>Otra reasignación en sentido contrario</td></tr>
+              <tr><td>Un precio aprobado, un cierre o roll-over aplicado, un pago o una valoración guardada</td><td>La app todavía no tiene cómo corregirlos. No sigas registrando encima: <a href="#contacto">avísale al administrador</a></td></tr>
+            </tbody></table></div></article>
+
+          <article class="tema" id="tarea-informes"><h3>Sacar los 3 informes</h3>
+            <p>Los puede sacar cualquier rol.</p>
+            <ol>
+              <li>Entra a <strong>Más → Informes</strong> y elige el informe.</li>
+              <li>Llena lo que pide:
+                <ul>
+                  <li><strong>Posiciones y MTM a una fecha:</strong> la <strong>Fecha de corte</strong>. Elige una de las fechas con valoración guardada que muestra la pantalla; si no, sale preliminar.</li>
+                  <li><strong>Expediente NIIF 9 de una cobertura:</strong> la <strong>Cobertura</strong>.</li>
+                  <li><strong>Resultado del período:</strong> <strong>Desde</strong> y <strong>Hasta</strong>.</li>
+                </ul></li>
+              <li>Pulsa <strong>Generar</strong> y revisa la hoja en pantalla.</li>
+              <li>Pulsa <strong>Imprimir</strong>. Para un PDF, elige <em>Guardar como PDF</em> como impresora.</li>
+            </ol></article>
+        </section>
+
+        <!-- ================= 6 ================= -->
+        <section class="cap tarjeta" id="conceptos">
+          <h2>Conceptos en lenguaje sencillo</h2>
+          <p>Cada uno con un ejemplo en números.</p>
+
+          <article class="tema" id="c-mtm"><h3>MTM y valor intrínseco</h3>
+            <p><strong>MTM</strong> (<em>mark to market</em>) es cuánto ganarías o perderías si la cobertura se liquidara hoy. HedgeDesk Lite usa el <strong>valor intrínseco</strong>: compara el precio pactado con el de hoy, sin el valor del tiempo que falta. Por eso puede diferir del que reporta el banco, sobre todo en opciones.</p>
+            <div class="cuenta"><p><strong>Soya comprada (Long).</strong> Strike 1.342 ¢/bu, precio de hoy 1.358,50 ¢/bu, 50.000 bu al 80 %.</p>
+              <ul><li>Diferencia: 16,5 ¢ = 0,165 USD por bushel.</li><li>Cantidad cubierta: 50.000 × 80 % = 40.000 bu.</li><li>MTM: 0,165 × 40.000 = <strong>USD 6.600</strong> de ganancia.</li></ul></div>
+            <div class="cuenta"><p><strong>Opción put comprada.</strong> Strike 480 ¢. Si el precio está en 500 ¢, vale 0: no conviene ejercerla. Si baja a 460 ¢, vale 20 ¢ por bushel. Una opción comprada nunca tiene valor intrínseco negativo; lo que se arriesga es la prima.</p></div></article>
+
+          <article class="tema" id="c-long-short"><h3>Long y Short para un importador</h3>
+            <p><strong>Long</strong> es comprado: ganas si el precio sube. <strong>Short</strong> es vendido: ganas si baja.</p>
+            <p>La empresa va a comprar grano y dólares, así que le duele que suban. Se protege con <strong>Long</strong>: si el precio sube, paga más por la compra, pero gana en la cobertura. En dólar, comprar un forward también es Long. Un <strong>collar</strong> Long combina una call comprada (pone un techo) con una put vendida (pone un piso).</p>
+            <div class="cuenta"><p><strong>Forward de dólar Long</strong> por USD 343.400 a 4.200. Si la TRM es 4.185: (4.185 − 4.200) × 343.400 = <strong>−5.151.000 COP</strong>. Pierde en el forward, pero compra los dólares más baratos: en conjunto paga cerca de 4.200, que es lo que quería asegurar.</p></div></article>
+
+          <article class="tema" id="c-unidades"><h3>De centavos por bushel a dólares</h3>
+            <p>La bolsa cotiza maíz y soya en <strong>centavos de dólar por bushel</strong>; la torta, en <strong>dólares por tonelada corta</strong>. Los contratos y facturas van en <strong>toneladas métricas</strong>. La app convierte sola:</p>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Producto</th><th>Cotiza en</th><th>Para pasar a USD</th><th>Una tonelada métrica son</th></tr></thead><tbody>
+              <tr><td>Maíz</td><td>¢/bu</td><td>Dividir por 100</td><td>39,3680 bu</td></tr>
+              <tr><td>Soya</td><td>¢/bu</td><td>Dividir por 100</td><td>36,7437 bu</td></tr>
+              <tr><td>Torta de soya</td><td>USD/st</td><td>Ya está en dólares</td><td>1,10231 st</td></tr></tbody></table></div>
+            <div class="cuenta"><p><strong>Ejemplo.</strong> Soya a 1.358,50 ¢/bu = 13,585 USD/bu. Por tonelada: 13,585 × 36,7437 = <strong>USD 499,16</strong>.</p></div></article>
+
+          <article class="tema" id="c-efectividad"><h3>Efectividad acumulada: cómo calcularla</h3>
+            <p>Mide qué tanto compensa la cobertura los cambios de lo que protege. Se cuenta <strong>desde el día de la designación</strong>, no desde ayer. El método se llama <em>dollar-offset</em>:</p>
+            <div class="cuenta"><p><strong>Efectividad = cambio acumulado del instrumento ÷ cambio acumulado de la partida × 100</strong> (ambos sin signo)</p>
+              <p><strong>Ejemplo.</strong> Desde la designación, la cobertura ganó USD 6.600 y la compra se encareció USD 8.429. 6.600 ÷ 8.429 = <strong>78,3 %</strong>.</p></div>
+            <ol>
+              <li>Toma cuánto cambió el valor del instrumento desde la designación.</li>
+              <li>Calcula cuánto cambió en dólares el costo de lo cubierto desde esa misma fecha, con el precio del proveedor o su referencia.</li>
+              <li>Divide, multiplica por 100 y digítalo en MTM con máximo 2 decimales. Debe ser mayor que cero.</li>
+              <li>Guarda el cálculo en tu carpeta de soportes.</li>
+            </ol></article>
+
+          <article class="tema" id="c-ori"><h3>ORI, parte inefectiva y "a resultados"</h3>
+            <p><strong>ORI</strong> (otro resultado integral) es una cuenta del patrimonio: lo que va ahí no toca la utilidad todavía. Lo demás va <strong>a resultados</strong>, es decir, a la utilidad del período. Depende del tipo de cobertura:</p>
+            <ul>
+              <li><strong>Flujo de efectivo:</strong> si la efectividad es de 100 % o menos, todo el MTM va a ORI. Si pasa de 100 %, la cobertura se movió más que la compra: el exceso es la <strong>parte inefectiva</strong> y va a resultados.</li>
+              <li><strong>Valor razonable</strong> y <strong>No designada:</strong> todo el MTM va a resultados. ORI es cero.</li>
+            </ul>
+            <div class="tabla-wrap"><table class="tabla"><thead><tr><th>MTM de USD 10.000</th><th>Efectividad</th><th class="num">A ORI</th><th class="num">A resultados</th></tr></thead><tbody>
+              <tr><td>Flujo de efectivo</td><td>78,3 %</td><td class="num">10.000,00</td><td class="num">0,00</td></tr>
+              <tr><td>Flujo de efectivo</td><td>110 %</td><td class="num">9.090,91</td><td class="num">909,09</td></tr>
+              <tr><td>Flujo de efectivo</td><td>130 %</td><td class="num">7.692,31</td><td class="num">2.307,69</td></tr>
+              <tr><td>Valor razonable</td><td>95 %</td><td class="num">0,00</td><td class="num">10.000,00</td></tr></tbody></table></div>
+            <p>La cuenta con 110 %: 10.000 × 100 ÷ 110 = 9.090,91.</p></article>
+
+          <article class="tema" id="c-banda"><h3>La banda 80–125: una alerta interna</h3>
+            <p>Es un aviso, no una regla contable. Viene de la norma anterior (NIC 39); NIIF 9 no fija un rango. Si la efectividad queda por fuera, la app marca <em>Fuera</em> y sale una alerta, pero <strong>puedes guardar</strong> y la separación entre ORI y resultados no cambia por eso.</p>
+            <p>Qué hacer: revisa si la cantidad, el ratio o las fechas de la cobertura siguen correspondiendo a lo que protege, y coméntalo con contabilidad. El administrador puede cambiar la banda en Maestros → Configuración.</p></article>
+
+          <article class="tema" id="c-preliminar"><h3>Qué significa "Preliminar"</h3>
+            <p>Que la cifra usa un precio o una TRM que <strong>no es el aprobado de esa fecha</strong>: o falta capturarlo, o falta que otro lo apruebe. Sirve para orientarse, no para reportar. Se quita cuando se aprueban los precios del día; solo entonces se puede guardar la valoración.</p>
+            <div class="cuenta"><p><strong>Ejemplo.</strong> Hoy solo falta aprobar la TRM. El MTM del forward se calcula con la última aprobada, 4.185. Si la de hoy resulta ser 4.195, un forward Long de USD 343.400 a 4.200 pasa de −5.151.000 a −1.717.000 COP.</p></div></article>
+        </section>
+
+        <!-- ================= 7 ================= -->
+        <section class="cap tarjeta" id="mensajes">
+          <h2>Mensajes frecuentes y qué hacer</h2>
+          <p>Están como salen en pantalla. Los puntos suspensivos reemplazan el código, la fecha, la cifra o el resto del texto.</p>
+          <div class="tabla-wrap"><table class="tabla"><thead><tr><th style="width:38%">Mensaje</th><th>Qué significa</th><th>Qué hacer</th></tr></thead><tbody>
+            <tr><td><em>No puedes aprobar ni rechazar un registro que tú mismo creaste … Pide a otro operador o administrador.</em></td><td>El registro es tuyo</td><td>Pídele a otro operador o administrador que lo revise</td></tr>
+            <tr><td><em>No puedes aprobar la anulación que tú mismo solicitaste …</em></td><td>La anulación también necesita dos personas</td><td>Que la apruebe otro, o retira la solicitud</td></tr>
+            <tr><td><em>Preliminar</em></td><td>Falta el precio o la TRM aprobados de la fecha</td><td>Captura y pide la aprobación. Ver <a href="#c-preliminar">Preliminar</a></td></tr>
+            <tr><td><em>Falta la TRM aprobada de hoy</em></td><td>No hay TRM de hoy, o está capturada sin aprobar</td><td>Captúrala en Precios, o que otro apruebe la pendiente</td></tr>
+            <tr><td><em>La base de datos rechazó el cálculo y no guardó nada: … no cuadra …</em></td><td>La base repite la cuenta y no coincidió con la de tu pantalla</td><td>Recarga la página y guarda de nuevo. Si se repite, avísale al administrador con una foto del mensaje</td></tr>
+            <tr><td><em>El monto en pesos no cuadra</em></td><td>Los pesos que digitaste difieren más de 1 % de dólares × TRM</td><td>Revisa la TRM y el monto. Confirma solo si la diferencia es real, por ejemplo costos bancarios</td></tr>
+            <tr><td><em>Factura sobrecubierta</em> o <em>Partida destino sobrecubierta</em></td><td>Hay más cobertura asignada que el valor de la factura o el contrato</td><td><a href="#tarea-reasignar">Reasigna</a> o libera el exceso</td></tr>
+            <tr><td><em>Confirma la variación</em></td><td>El precio cambió más que la tolerancia</td><td>Revisa decimales y unidad antes de confirmar</td></tr>
+            <tr><td><em>Alguna de estas posiciones ya tiene valoración guardada para esta fecha …</em></td><td>Otro usuario la guardó antes</td><td>Recarga la página y revisa si falta alguna por guardar</td></tr>
+            <tr><td><em>Una de las posiciones ya no está vigente (se cerró o se hizo roll-over). No se guardó nada …</em></td><td>Cambió mientras tenías la pantalla abierta</td><td>Recarga la página y guarda de nuevo</td></tr>
+            <tr><td><em>El registro … está aprobado y no se edita. Registra una novedad.</em></td><td>Lo aprobado no se modifica</td><td>Ver <a href="#tarea-corregir">Corregir un error ya aprobado</a></td></tr>
+            <tr><td><em>La factura … todavía tiene coberturas asignadas … Reasígnalas o libéralas con una novedad antes de anularla.</em></td><td>No se anula una factura con coberturas</td><td>Reasigna o libera, pide la aprobación y vuelve a anular</td></tr>
+            <tr><td><em>La factura destino … tiene una solicitud de anulación pendiente.</em></td><td>Esa factura puede quedar anulada</td><td>Descarta la anulación o elige otro destino</td></tr>
+            <tr><td><em>Solo hay … disponibles en el origen.</em></td><td>Quieres mover más de lo que hay</td><td>Baja la cantidad o déjala vacía para mover todo</td></tr>
+            <tr><td><em>Ya existe una factura con ese número para ese proveedor …</em></td><td>Está repetida</td><td>Búscala en el listado. Si la anterior está mal, hay que rechazarla o anularla</td></tr>
+            <tr><td><em>El margin call exige soporte documental.</em></td><td>Falta el archivo</td><td>Adjunta el PDF o la imagen del broker</td></tr>
+            <tr><td><em>No se puede borrar: … tiene registros asociados … Desactívalo en su lugar …</em></td><td>El maestro ya se usó</td><td>Edítalo y quítale la marca Activo</td></tr>
+            <tr><td><em>No tienes permiso para esta acción con tu rol actual …</em></td><td>Tu rol no permite eso</td><td>Pídele a alguien con el rol adecuado, o al administrador general</td></tr>
+            <tr><td><em>… ya no está pendiente o no tienes alcance … Recarga la página.</em></td><td>Otro usuario la aprobó, rechazó o cambió antes que tú</td><td>Recarga la página y mira su estado</td></tr>
+            <tr><td><em>Correo o contraseña incorrectos …</em></td><td>Uno de los dos no coincide</td><td>Revisa el correo letra por letra; si sigue, recupera la contraseña</td></tr>
+            <tr><td><em>Tu usuario existe en la plataforma, pero no tiene acceso a HedgeDesk …</em></td><td>Falta asignarte un rol</td><td>Pídeselo al administrador general</td></tr>
+            <tr><td><em>No hay conexión con la base de datos …</em></td><td>Falló el internet o el servicio</td><td>Revisa la conexión. Antes de repetir, comprueba si lo anterior sí se guardó</td></tr>
+          </tbody></table></div>
+        </section>
+
+        <!-- ================= 8 ================= -->
+        <section class="cap tarjeta" id="glosario">
+          <h2>Glosario</h2>
+          <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Término</th><th>Qué es</th></tr></thead><tbody>
+            <tr><td>Asignación</td><td>La factura o el contrato al que se le atribuye una cobertura, y cuánto</td></tr>
+            <tr><td>Bushel (bu)</td><td>Medida de la bolsa de Chicago para granos</td></tr>
+            <tr><td>Call</td><td>Opción que da derecho a comprar a un precio fijo. Protege de alzas</td></tr>
+            <tr><td>Collar</td><td>Call comprada más put vendida: deja el precio entre un piso y un techo</td></tr>
+            <tr><td>Contraparte</td><td>Con quién se contrata: banco, broker, bolsa o proveedor</td></tr>
+            <tr><td>Designación</td><td>El documento que dice qué riesgo se cubre, con qué y cómo se mide. Lo exige NIIF 9</td></tr>
+            <tr><td>Dollar-offset</td><td>Método para medir la efectividad: comparar en dólares los dos cambios</td></tr>
+            <tr><td>Exposición</td><td>Lo que la empresa debe comprar o pagar y puede encarecerse</td></tr>
+            <tr><td>Forward / NDF</td><td>Acuerdo para una fecha futura a una tasa pactada. En el NDF solo se paga la diferencia</td></tr>
+            <tr><td>Futuro</td><td>Contrato estándar de bolsa para una fecha futura</td></tr>
+            <tr><td>Ledger</td><td>El libro de movimientos de una cobertura. No se edita ni se borra</td></tr>
+            <tr><td>Margin call</td><td>Dinero que el broker pide como garantía o devuelve</td></tr>
+            <tr><td>MTM</td><td>Valor de la cobertura a precios de hoy</td></tr>
+            <tr><td>NIIF 9</td><td>Norma contable de instrumentos financieros y coberturas</td></tr>
+            <tr><td>Novedad</td><td>Cualquier cambio sobre una cobertura aprobada</td></tr>
+            <tr><td>ORI</td><td>Otro resultado integral: cuenta del patrimonio</td></tr>
+            <tr><td>Partida cubierta</td><td>Lo que se protege: contrato, factura u otra compra</td></tr>
+            <tr><td>Pata</td><td>Cada posición abierta en el ledger. Un roll-over cierra una y abre otra</td></tr>
+            <tr><td>Prima</td><td>Lo que cuesta una opción</td></tr>
+            <tr><td>Put</td><td>Opción que da derecho a vender a un precio fijo. Protege de bajas</td></tr>
+            <tr><td>Ratio de cobertura</td><td>Qué porcentaje de la partida está protegido</td></tr>
+            <tr><td>Redesignación</td><td>Terminar una relación de cobertura y empezar otra con un objetivo nuevo</td></tr>
+            <tr><td>Roll-over</td><td>Pasar una cobertura a un vencimiento posterior</td></tr>
+            <tr><td>Spot</td><td>Precio de hoy</td></tr>
+            <tr><td>Strike</td><td>Precio pactado en el instrumento</td></tr>
+            <tr><td>Tonelada corta (st)</td><td>907,185 kg. Es la unidad de la torta de soya en bolsa</td></tr>
+            <tr><td>TRM</td><td>Tasa representativa del mercado: pesos por dólar certificados para el día</td></tr>
+            <tr><td>TRM efectiva</td><td>Lo que costó cada dólar de una factura, sumando el resultado de sus coberturas</td></tr>
+            <tr><td>Ventana de designación</td><td>Período de pagos o entregas que cubre una designación</td></tr>
+          </tbody></table></div>
+        </section>
+
+        <!-- ================= 9 ================= -->
+        <section class="cap tarjeta seguido" id="contacto">
+          <h2>A quién acudir</h2>
+          <p><strong>Administradores de HedgeDesk</strong> (lista al día):</p>
+          <ul class="contactos" id="contactos"><li>Cargando…</li></ul>
+          <p id="soporte" hidden></p>
+          <div class="tabla-wrap"><table class="tabla"><thead><tr><th>Si es sobre…</th><th>Habla con…</th></tr></thead><tbody>
+            <tr><td>Acceso, rol o contraseña</td><td>El administrador general</td></tr>
+            <tr><td>Un dato aprobado que está mal, un error que se repite o una cifra que no entiendes</td><td>Un administrador de HedgeDesk</td></tr>
+            <tr><td>El tipo de cobertura NIIF 9, la redacción del objetivo o una redesignación</td><td>Contabilidad</td></tr>
+          </tbody></table></div>
+          <h3>Cómo reportar un problema</h3>
+          <p>Manda estos datos: con ellos es mucho más fácil ayudarte.</p>
+          <ol>
+            <li>En qué pantalla estabas y qué querías hacer.</li>
+            <li>El código de la cobertura o el número de la factura.</li>
+            <li>El mensaje completo, tal como salió (mejor una captura de pantalla).</li>
+            <li>La fecha y la hora.</li>
+            <li>Tu rol y si se repite al recargar la página.</li>
+          </ol>
+          <p>Nunca envíes tu contraseña: nadie la necesita para ayudarte.</p>
+        </section>
+
+        <p class="pie-manual no-imprimir" data-pie></p>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from './assets/_layout.js';
+    import { esc, fmtFecha } from './assets/_supabase.js';
+    import { VERSION_MOTOR } from './assets/_mtm.js';
+    import { CONTACTO_SOPORTE } from './assets/_config.js';
+
+    // Cámbiala cada vez que cambie el texto del manual (regla en CLAUDE.md)
+    const ACTUALIZADO = '2026-12-13';
+
+    const ctx = await iniciarPagina({ pagina: 'ayuda', titulo: 'Manual de usuario' });
+    if (ctx) {
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll('[data-pie]').forEach(e => { e.textContent = `Última actualización: ${fmtFecha(ACTUALIZADO)} · Motor de cálculo: ${VERSION_MOTOR}`; });
+      $('p-empresa').textContent = ctx.empresa?.nombre ?? '';
+      document.querySelector(`[data-banner="${ctx.esSuperadmin ? 'super' : ctx.rol}"]`)?.removeAttribute('hidden');
+
+      // ---------- Índice y numeración: salen de los títulos ----------
+      const caps = [...document.querySelectorAll('.cap')].map((sec, i) => {
+        const h = sec.querySelector('h2'); h.dataset.num = `${i + 1}.`;
+        const temas = [...sec.querySelectorAll(':scope > .tema')].map((art, j) => {
+          const t = art.querySelector('h3'); t.dataset.num = `${i + 1}.${j + 1}`;
+          return { el: art, id: art.id, num: t.dataset.num, titulo: t.textContent.trim() };
+        });
+        return { el: sec, id: sec.id, num: h.dataset.num, titulo: h.textContent.trim(), temas };
+      });
+      const enlace = (x) => `<a href="#${x.id}"><span class="n">${x.num}</span><span>${esc(x.titulo)}</span></a>`;
+      const html = caps.map(c => `<li>${enlace(c)}${c.temas.length ? `<ol>${c.temas.map(t => `<li>${enlace(t)}</li>`).join('')}</ol>` : ''}</li>`).join('');
+      $('indice').innerHTML = html;
+      $('indice-papel').innerHTML = html;
+      const aIndice = new Map([...$('indice').querySelectorAll('a')].map(a => [a.hash.slice(1), a]));
+
+      const angosta = matchMedia('(max-width: 1180px)');
+      const ajustar = () => { $('caja-indice').open = !angosta.matches; };
+      angosta.addEventListener('change', ajustar); ajustar();
+
+      // ---------- Búsqueda: sin tildes ni mayúsculas, y "rollover" = "roll-over" ----------
+      // plano() conserva el largo del texto: así la posición encontrada sirve para resaltar.
+      const plano = (s) => s.replace(/[^\x00-\x7f]/g, c => c.normalize('NFD')[0]).toLowerCase();
+      const escRe = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const patrones = (q) => plano(q).split(/\s+/).map(p => [...p.replace(/-/g, '')].map(escRe).join('-?')).filter(Boolean);
+      const propio = (sec) => [...sec.children].filter(e => !e.classList.contains('tema'));
+      const unidades = caps.flatMap(c => [
+        { id: c.id, cap: c, raices: propio(c.el) },
+        ...c.temas.map(t => ({ id: t.id, cap: c, raices: [t.el] })),
+      ]).map(u => ({ ...u, texto: plano(u.raices.map(e => e.textContent).join(' ')) }));
+
+      function quitarMarcas() {
+        document.querySelectorAll('#cuerpo mark').forEach(m => { const p = m.parentNode; m.replaceWith(m.textContent); p.normalize(); });
+      }
+      function marcar(raiz, re) {
+        const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), nodos = [];
+        while (w.nextNode()) nodos.push(w.currentNode);
+        for (const n of nodos) {
+          for (const h of [...plano(n.data).matchAll(re)].reverse()) {
+            const r = document.createRange(); r.setStart(n, h.index); r.setEnd(n, h.index + h[0].length);
+            r.surroundContents(document.createElement('mark'));
+          }
+        }
+      }
+
+      let pos = -1;
+      function buscar() {
+        const q = $('buscar').value.trim();
+        quitarMarcas(); pos = -1;
+        const palabras = q.length >= 2 ? patrones(q) : [];
+        if (!palabras.length) {
+          document.querySelectorAll('.cap, .tema, #indice li, #banner').forEach(e => e.classList.remove('oculto'));
+          $('sin-resultados').classList.add('oculto'); $('resultado').textContent = '';
+          return;
+        }
+        // Primero la frase completa; si no está, las secciones que tengan todas las palabras
+        const frase = palabras.join('\\s+');
+        let resaltar = [frase];
+        let hay = unidades.filter(u => new RegExp(frase).test(u.texto));
+        if (!hay.length && palabras.length > 1) {
+          hay = unidades.filter(u => palabras.every(w => new RegExp(w).test(u.texto)));
+          resaltar = palabras.filter(w => w.replace(/-\?/g, '').length > 3);
+        }
+        const ids = new Set(hay.map(u => u.id)), capsVis = new Set(hay.map(u => u.cap.id));
+        for (const c of caps) {
+          c.el.classList.toggle('oculto', !capsVis.has(c.id));
+          aIndice.get(c.id).parentElement.classList.toggle('oculto', !capsVis.has(c.id));
+          for (const t of c.temas) {
+            t.el.classList.toggle('oculto', !ids.has(t.id));
+            aIndice.get(t.id).parentElement.classList.toggle('oculto', !ids.has(t.id));
+          }
+        }
+        hay.forEach(u => u.raices.forEach(r => resaltar.forEach(p => marcar(r, new RegExp(p, 'g')))));
+        $('banner').classList.add('oculto');
+        $('sin-resultados').classList.toggle('oculto', hay.length > 0);
+        $('sin-texto').textContent = `Nada coincide con "${q}". Prueba con una palabra más corta, o mira el glosario.`;
+        $('resultado').textContent = hay.length ? `${hay.length} ${hay.length === 1 ? 'sección' : 'secciones'} · Enter salta a la siguiente` : `Nada coincide con "${q}".`;
+      }
+      const limpiar = () => { $('buscar').value = ''; buscar(); };
+      $('buscar').addEventListener('input', buscar);
+      $('buscar').addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { limpiar(); return; }
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const marcas = [...document.querySelectorAll('#cuerpo mark')];
+        if (!marcas.length) return;
+        marcas[pos]?.classList.remove('actual');
+        pos = (Math.max(pos, e.shiftKey ? 0 : -1) + (e.shiftKey ? marcas.length - 1 : 1)) % marcas.length;
+        marcas[pos].classList.add('actual');
+        marcas[pos].scrollIntoView({ block: 'center' });
+      });
+      $('btn-limpiar').addEventListener('click', () => { limpiar(); $('buscar').focus(); });
+
+      // ---------- Ir a una sección ----------
+      function irA(id) {
+        const el = id && document.getElementById(id);
+        if (!el?.matches('.cap, .tema')) return;
+        if (el.closest('.oculto')) limpiar();   // un enlace puede llevar a algo que el buscador ocultó
+        if (angosta.matches) $('caja-indice').open = false;
+        el.scrollIntoView({ block: 'start' });
+        const h = el.querySelector('h2, h3');
+        h.tabIndex = -1; h.focus({ preventScroll: true });
+        marcarIndice(id);
+      }
+      function marcarIndice(id) {
+        aIndice.forEach((a, k) => { if (k === id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+        const a = aIndice.get(id), lado = document.querySelector('.lado');
+        if (!a || angosta.matches) return;
+        const r = a.getBoundingClientRect(), l = lado.getBoundingClientRect();
+        if (r.top < l.top + 10 || r.bottom > l.bottom - 10) lado.scrollTop += r.top - l.top - l.height / 2;
+      }
+      document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href^="#"]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        if (location.hash !== a.hash) history.pushState(null, '', a.hash);
+        irA(a.hash.slice(1));
+      });
+      const desdeHash = () => irA(decodeURIComponent(location.hash.slice(1)));
+      window.addEventListener('popstate', desdeHash);
+
+      // Marca en el índice la sección en la que vas al desplazarte
+      let enCola = false;
+      window.addEventListener('scroll', () => {
+        if (enCola) return; enCola = true;
+        requestAnimationFrame(() => {
+          enCola = false;
+          let actual = null;
+          for (const c of caps) for (const x of [c, ...c.temas]) {
+            if (!x.el.closest('.oculto') && x.el.getBoundingClientRect().top <= 120) actual = x.id;
+          }
+          if (actual && aIndice.get(actual).getAttribute('aria-current') !== 'true') marcarIndice(actual);
+        });
+      }, { passive: true });
+
+      // ---------- Imprimir: hoja blanca y manual completo aunque haya filtro ----------
+      // (beforeprint cubre también Ctrl+P y el menú del navegador)
+      window.addEventListener('beforeprint', () => {
+        const raiz = document.documentElement, previo = raiz.dataset.tema;
+        raiz.dataset.tema = 'claro';
+        window.addEventListener('afterprint', () => { raiz.dataset.tema = previo; }, { once: true });
+      });
+      $('btn-imprimir').addEventListener('click', () => window.print());
+
+      // Con las fuentes listas, para caer en el punto exacto
+      await document.fonts?.ready;
+      if (location.hash) desdeHash();
+
+      // ---------- A quién acudir ----------
+      if (CONTACTO_SOPORTE) { $('soporte').textContent = CONTACTO_SOPORTE; $('soporte').hidden = false; }
+      const { data, error } = await ctx.supabase.rpc('usuarios_empresa');
+      if (error) console.error('Administradores:', error);
+      const admins = (data ?? []).filter(u => u.rol === 'admin' && u.activo);
+      $('contactos').innerHTML = admins.length ? admins.map(u => `<li>${esc(u.nombre)}</li>`).join('')
+        : `<li>${error ? 'No se pudo leer la lista. Recarga la página.' : 'No hay administradores activos.'}</li>`;
+    }
+  </script>
+</body>
+</html>

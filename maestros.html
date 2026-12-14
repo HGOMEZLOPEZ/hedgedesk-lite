@@ -368,7 +368,7 @@
       cuerpo.innerHTML = `<form id="form-config" novalidate>
         ${admin ? '' : '<div class="aviso aviso-info"><i class="ti ti-lock" aria-hidden="true"></i><div>Solo un administrador cambia estos parámetros. Los ves en modo lectura.</div></div>'}
         <fieldset><legend>Banda interna de efectividad (alerta)</legend>
-          <p class="ayuda" style="margin-top:0">Viene de la NIC 39; NIIF 9 no fija un rango. Una valoración fuera de banda separa la porción inefectiva.</p>
+          <p class="ayuda" style="margin-top:0">Viene de la NIC 39; NIIF 9 no fija un rango. Una efectividad fuera de la banda solo genera una alerta: no cambia lo que va a ORI y a resultados.</p>
           <div class="form-rejilla">
             ${campo({ nombre: 'umbral_niif9_min', etiqueta: 'Mínimo %', valor: c.umbral_niif9_min, attrs: `inputmode="decimal" ${dis}` })}
             ${campo({ nombre: 'umbral_niif9_max', etiqueta: 'Máximo %', valor: c.umbral_niif9_max, attrs: `inputmode="decimal" ${dis}` })}

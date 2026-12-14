@@ -279,6 +279,9 @@ body.cargando .app, body.cargando > main { visibility: hidden; }
 .cabecera-pagina { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 26px 0; }
 .cabecera-pagina h1 { font-size: 1.35rem; margin: 0; }
 .cabecera-pagina .fecha-hoy { color: var(--c-suave); font-size: .88rem; }
+.titulo-ayuda { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; }
+.enlace-ayuda { display: inline-flex; align-items: center; gap: 4px; font-size: .84rem; text-decoration: none; }
+.enlace-ayuda:hover { text-decoration: underline; }
 .contenido { padding: 16px 26px 30px; flex: 1; }
 
 /* Menú móvil / tablet */
@@ -292,6 +295,19 @@ body.cargando .app, body.cargando > main { visibility: hidden; }
 .panel-movil .pildora-inactiva { color: var(--c-suave); }
 .panel-movil small { margin-left: auto; font-size: .7rem; }
 
+/* Barra compacta en portátiles: que quepan píldoras con números, TRM y los botones */
+@media (max-width: 1480px) {
+  .topbar { gap: 10px; }
+  .acciones { gap: 7px; }
+  .pildoras a, .pildoras button { padding: 8px 10px; }
+}
+@media (max-width: 1360px) {
+  .pildoras > li > a > .ti { display: none; }
+}
+@media (max-width: 1260px) {
+  .pildoras { gap: 0; }
+  .pildoras a, .pildoras button { padding: 8px 6px; }
+}
 @media (max-width: 1180px) {
   .pildoras { display: none; }
   .btn-menu { display: inline-grid; }
