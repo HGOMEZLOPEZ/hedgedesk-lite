@@ -4,7 +4,7 @@ Contexto permanente del proyecto. Léelo completo antes de cualquier tarea.
 
 ## Qué es
 
-App web para administrar coberturas de commodities (maíz, soya en frijol, torta de soya) y de FX USD/COP en Santa Anita Nápoles S.A. (Colombia). Dueño funcional: Hermann Gómez López, Gerencia de Tesorería. Hasta 5 usuarios simultáneos, 3 roles.
+App web para administrar coberturas de commodities (maíz, soya en frijol, torta de soya) y de FX USD/COP en Santa Anita Nápoles S.A.S. (Colombia). Dueño funcional: Hermann Gómez López, Gerencia de Tesorería. Hasta 5 usuarios simultáneos, 3 roles.
 
 Objetivo de negocio: registrar los instrumentos de cobertura contratados, contrastarlos contra la factura en dólares o el contrato de commodity que cubren, y consultar la liquidación de cada caso con precios del día.
 

@@ -1,6 +1,6 @@
 # HedgeDesk Lite
 
-Administración de coberturas de commodities (maíz, soya, torta de soya) y de dólar (USD/COP) para Santa Anita Nápoles S.A.
+Administración de coberturas de commodities (maíz, soya, torta de soya) y de dólar (USD/COP) para Santa Anita Nápoles S.A.S.
 Registra los instrumentos contratados, los contrasta con el contrato o la factura que cubren, valora el MTM diario con partición NIIF 9 y produce alertas e informes imprimibles.
 
 Patrón central: **varios capturan → otro aprueba → lo aprobado alimenta MTM, alertas e informes.**
